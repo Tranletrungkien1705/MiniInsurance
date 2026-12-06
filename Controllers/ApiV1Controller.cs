@@ -5,10 +5,6 @@ using MiniInsurance.Services;
 
 namespace MiniInsurance.Controllers;
 
-/// <summary>
-/// API JSON cho SPA React. DTO phẳng. Dashboard cache Redis 30s theo tenant (X-Cache).
-/// HĐBH: Quoted → (đủ phí) Active → Expired/Cancelled. Bồi thường: Filed → Approved/Rejected → Paid.
-/// </summary>
 [ApiController]
 [Route("api/v1")]
 [Produces("application/json")]
@@ -27,6 +23,10 @@ public class ApiV1Controller(IInsuranceService svc, ICache cache, ITenantContext
         Response.Headers["X-Cache"] = "MISS";
         return Ok(dto);
     }
+
+    [HttpGet("calculate-premium")]
+    public IActionResult CalculatePremium([FromQuery] int type, [FromQuery] decimal sumInsured, [FromQuery] int vehicleYear = 2026, [FromQuery] int termMonths = 12)
+        => Ok(svc.CalculatePremium((InsuranceType)type, sumInsured, vehicleYear, termMonths));
 
     [HttpGet("insurers")]
     public async Task<IActionResult> Insurers()
@@ -59,18 +59,29 @@ public class ApiV1Controller(IInsuranceService svc, ICache cache, ITenantContext
         if (r.InsurerId <= 0) return BadRequest(new { error = "Cần chọn công ty BH." });
         var id = await svc.CreatePolicyAsync(new Policy
         {
-            CustomerName = r.CustomerName.Trim(), CustomerPhone = r.CustomerPhone, VehiclePlate = r.VehiclePlate.Trim(), VehicleModel = r.VehicleModel,
+            CustomerName = r.CustomerName.Trim(), CustomerPhone = r.CustomerPhone, VehiclePlate = r.VehiclePlate.Trim(),
+            VehicleModel = r.VehicleModel, VehicleYear = r.VehicleYear > 1990 ? r.VehicleYear : DateTime.Today.Year,
             InsurerId = r.InsurerId, Type = (InsuranceType)r.Type, SumInsured = r.SumInsured, Premium = r.Premium,
             StartDate = r.StartDate == default ? DateTime.Today : r.StartDate,
             EndDate = r.EndDate == default ? DateTime.Today.AddYears(1) : r.EndDate, Note = r.Note
         });
+        await cache.RemoveByPrefixAsync("ins:dash:");
         return Ok(new { id });
+    }
+
+    [HttpPost("policies/{id:int}/underwrite")]
+    public async Task<IActionResult> Underwrite(int id, [FromBody] UnderwriteReq r)
+    {
+        var (ok, msg) = await svc.UnderwriteAsync(id, r.Approve, r.By, r.Note);
+        await cache.RemoveByPrefixAsync("ins:dash:");
+        return ok ? Ok(new { ok, msg }) : BadRequest(new { ok, error = msg });
     }
 
     [HttpPost("policies/{id:int}/receipt")]
     public async Task<IActionResult> Receipt(int id, [FromBody] ReceiptReq r)
     {
         var (ok, msg) = await svc.AddReceiptAsync(id, r.Amount, string.IsNullOrWhiteSpace(r.Method) ? "Tiền mặt" : r.Method!);
+        await cache.RemoveByPrefixAsync("ins:dash:");
         return ok ? Ok(new { ok, msg }) : BadRequest(new { ok, error = msg });
     }
 
@@ -78,7 +89,22 @@ public class ApiV1Controller(IInsuranceService svc, ICache cache, ITenantContext
     public async Task<IActionResult> Cancel(int id)
     {
         await svc.CancelPolicyAsync(id);
+        await cache.RemoveByPrefixAsync("ins:dash:");
         return Ok(new { ok = true });
+    }
+
+    [HttpGet("claims")]
+    public async Task<IActionResult> Claims([FromQuery] ClaimStatus? status, [FromQuery] string? q)
+    {
+        var rows = await svc.ClaimsAsync(status, q);
+        return Ok(rows.Select(c => new
+        {
+            c.Id, c.Code, c.PolicyId, policyCode = c.Policy?.Code, customerName = c.Policy?.CustomerName,
+            vehiclePlate = c.Policy?.VehiclePlate, insurer = c.Policy?.Insurer?.Name,
+            c.IncidentDate, c.Description, c.ClaimAmount, c.AssessedAmount, c.AssessmentNote, c.AssessedBy, c.AssessedAt,
+            c.PaidAt, c.PayoutRefNo,
+            status = (int)c.Status, statusText = Ui.Claim(c.Status).text, statusCss = Ui.Claim(c.Status).css, c.CreatedAt
+        }));
     }
 
     [HttpPost("policies/{id:int}/claims")]
@@ -87,33 +113,67 @@ public class ApiV1Controller(IInsuranceService svc, ICache cache, ITenantContext
         try
         {
             var cid = await svc.FileClaimAsync(id, r.IncidentDate == default ? DateTime.Today : r.IncidentDate, r.Description ?? "", r.ClaimAmount);
+            await cache.RemoveByPrefixAsync("ins:dash:");
             return Ok(new { id = cid });
         }
         catch (KeyNotFoundException) { return NotFound(new { error = "Không tìm thấy hợp đồng." }); }
         catch (InvalidOperationException e) { return BadRequest(new { error = e.Message }); }
     }
 
+    [HttpPost("claims/{id:int}/assess")]
+    public async Task<IActionResult> AssessClaim(int id, [FromBody] AssessClaimReq r)
+    {
+        var (ok, msg) = await svc.AssessClaimAsync(id, r.Approve, r.AssessedAmount, r.Note, r.By);
+        await cache.RemoveByPrefixAsync("ins:dash:");
+        return ok ? Ok(new { ok, msg }) : BadRequest(new { ok, error = msg });
+    }
+
+    [HttpPost("claims/{id:int}/payout")]
+    public async Task<IActionResult> PayoutClaim(int id, [FromBody] PayoutClaimReq? r)
+    {
+        var (ok, msg) = await svc.PayoutClaimAsync(id, r?.RefNo);
+        await cache.RemoveByPrefixAsync("ins:dash:");
+        return ok ? Ok(new { ok, msg }) : BadRequest(new { ok, error = msg });
+    }
+
     [HttpPost("claims/{id:int}/status")]
     public async Task<IActionResult> ClaimStatus(int id, [FromBody] ClaimStatusReq r)
     {
         var (ok, msg) = await svc.SetClaimStatusAsync(id, (ClaimStatus)r.Status);
+        await cache.RemoveByPrefixAsync("ins:dash:");
         return ok ? Ok(new { ok, msg }) : BadRequest(new { ok, error = msg });
     }
 
+    private static string UwText(UnderwritingStatus uw) => uw switch
+    {
+        UnderwritingStatus.Approved => "Đã duyệt TĐ",
+        UnderwritingStatus.Rejected => "Từ chối TĐ",
+        _ => "Chờ thẩm định"
+    };
+
     private static object ToListDto(Policy p) => new
     {
-        p.Id, p.Code, p.CustomerName, p.VehiclePlate, p.VehicleModel, insurer = p.Insurer?.Name,
+        p.Id, p.Code, p.CustomerName, p.VehiclePlate, p.VehicleModel, p.VehicleYear, insurer = p.Insurer?.Name,
         type = Ui.Type(p.Type), p.SumInsured, p.Premium, paid = p.Paid, p.StartDate, p.EndDate,
         status = (int)p.Status, statusText = Ui.Status(p.Status).text, statusCss = Ui.Status(p.Status).css,
+        underwritingStatus = (int)p.UnderwritingStatus, underwritingText = UwText(p.UnderwritingStatus),
         expiringSoon = p.IsExpiringSoon, daysToExpiry = p.DaysToExpiry
     };
+
     private static object ToDetailDto(Policy p) => new
     {
-        p.Id, p.Code, p.CustomerName, p.CustomerPhone, p.VehiclePlate, p.VehicleModel, insurerId = p.InsurerId, insurer = p.Insurer?.Name,
+        p.Id, p.Code, p.CustomerName, p.CustomerPhone, p.VehiclePlate, p.VehicleModel, p.VehicleYear, insurerId = p.InsurerId, insurer = p.Insurer?.Name,
         type = (int)p.Type, typeText = Ui.Type(p.Type), p.SumInsured, p.Premium, paid = p.Paid,
-        p.StartDate, p.EndDate, status = (int)p.Status, statusText = Ui.Status(p.Status).text, statusCss = Ui.Status(p.Status).css, p.Note,
+        p.StartDate, p.EndDate, status = (int)p.Status, statusText = Ui.Status(p.Status).text, statusCss = Ui.Status(p.Status).css,
+        underwritingStatus = (int)p.UnderwritingStatus, underwritingText = UwText(p.UnderwritingStatus),
+        p.UnderwrittenBy, p.UnderwrittenAt, p.UnderwritingNote, p.Note,
         receipts = p.Receipts.OrderByDescending(r => r.PaidAt).Select(r => new { r.Amount, r.Method, r.PaidAt }),
-        claims = p.Claims.OrderByDescending(c => c.CreatedAt).Select(c => new { c.Id, c.Code, c.IncidentDate, c.Description, c.ClaimAmount, status = (int)c.Status, statusText = Ui.Claim(c.Status).text, statusCss = Ui.Claim(c.Status).css })
+        claims = p.Claims.OrderByDescending(c => c.CreatedAt).Select(c => new
+        {
+            c.Id, c.Code, c.IncidentDate, c.Description, c.ClaimAmount, c.AssessedAmount, c.AssessmentNote,
+            c.AssessedBy, c.AssessedAt, c.PaidAt, c.PayoutRefNo,
+            status = (int)c.Status, statusText = Ui.Claim(c.Status).text, statusCss = Ui.Claim(c.Status).css
+        })
     };
 }
 
@@ -124,10 +184,13 @@ public class InsurerReq { public string Name { get; set; } = ""; public string? 
 public class PolicyReq
 {
     public string CustomerName { get; set; } = ""; public string? CustomerPhone { get; set; }
-    public string VehiclePlate { get; set; } = ""; public string? VehicleModel { get; set; }
+    public string VehiclePlate { get; set; } = ""; public string? VehicleModel { get; set; } public int VehicleYear { get; set; } = DateTime.Today.Year;
     public int InsurerId { get; set; } public int Type { get; set; } public decimal SumInsured { get; set; } public decimal Premium { get; set; }
     public DateTime StartDate { get; set; } public DateTime EndDate { get; set; } public string? Note { get; set; }
 }
+public class UnderwriteReq { public bool Approve { get; set; } = true; public string? By { get; set; } public string? Note { get; set; } }
 public class ReceiptReq { public decimal Amount { get; set; } public string? Method { get; set; } }
 public class ClaimReq { public DateTime IncidentDate { get; set; } public string? Description { get; set; } public decimal ClaimAmount { get; set; } }
+public class AssessClaimReq { public bool Approve { get; set; } = true; public decimal? AssessedAmount { get; set; } public string? Note { get; set; } public string? By { get; set; } }
+public class PayoutClaimReq { public string? RefNo { get; set; } }
 public class ClaimStatusReq { public int Status { get; set; } }
