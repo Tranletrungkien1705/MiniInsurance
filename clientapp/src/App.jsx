@@ -52,6 +52,20 @@ function Layout() {
   const [collapsed, setCollapsed] = useState(false)
   const [navQ, setNavQ] = useState('')
   const [cmdOpen, setCmdOpen] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [topErr, setTopErr] = useState('')
+
+  const handleExportWorkbook = async () => {
+    setExporting(true)
+    setTopErr('')
+    try {
+      await api.exportWorkbook()
+    } catch (e) {
+      setTopErr(e.message || 'Không thể xuất Excel.')
+    } finally {
+      setExporting(false)
+    }
+  }
 
   const activeMod = useMemo(() => {
     for (const m of MODULES) {
@@ -91,6 +105,9 @@ function Layout() {
           ))}
         </nav>
         <div className="vc-top-right">
+          <button type="button" className="vc-top-btn" disabled={exporting} onClick={handleExportWorkbook}>
+            <Icon name="fileCheck" size={14} /><span>{exporting ? 'Đang xuất Excel...' : 'Xuất Excel Bảo hiểm (.xlsx)'}</span>
+          </button>
           <button type="button" className="vc-top-btn" onClick={() => setCmdOpen(true)}>
             <Icon name="search" size={14} /><span>Tìm nhanh</span><span className="vc-kbd">Ctrl+K</span>
           </button>
@@ -123,7 +140,10 @@ function Layout() {
             <div className="breadcrumb"><span>{activeMod.label}</span><span>/</span><strong>{activeItem.label}</strong></div>
             <div className="row" id="subbar-slot" />
           </div>
-          <div className="content-body"><Outlet /></div>
+          <div className="content-body">
+            {topErr && <Flash msg={{ ok: false, text: topErr }} onClose={() => setTopErr('')} />}
+            <Outlet />
+          </div>
         </main>
       </div>
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} items={commandItems} onNavigate={(p) => nav(p)} />
@@ -222,12 +242,20 @@ function Policies() {
   const [q, setQ] = useState('')
   const [openId, setOpenId] = useState(null)
   const [creating, setCreating] = useState(false)
+  const [msg, setMsg] = useState(null)
 
   const load = () => api.policies(status === '' ? null : Number(status), q).then(r => setRows(r.data))
   useEffect(() => { load() }, [status])
 
+  const printCert = async (e, p) => {
+    e.stopPropagation()
+    try { await api.exportPolicyCertificate(p.id, p.code) }
+    catch (err) { setMsg({ ok: false, text: err.message }) }
+  }
+
   return (
     <>
+      <Flash msg={msg} onClose={() => setMsg(null)} />
       <div className="filter-bar">
         <div className="f-item"><label>Tìm số HĐ / Khách hàng / Biển số</label><input placeholder="VD: 30A-123.45, Nguyễn Văn An..." value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && load()} /></div>
         <div className="f-item" style={{ maxWidth: 180 }}><label>Trạng thái</label><select value={status} onChange={e => setStatus(e.target.value)}><option value="">Tất cả</option>{STATUS.map((s, i) => <option key={i} value={i}>{s}</option>)}</select></div>
@@ -237,7 +265,7 @@ function Policies() {
       <div className="card" style={{ padding: 0 }}>
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Số HĐ</th><th>Khách hàng</th><th>Biển số / Xe</th><th>Công ty BH</th><th>Loại BH</th><th>Thẩm định</th><th className="right">Phí BH</th><th>Hết hạn</th><th>Trạng thái</th></tr></thead>
+            <thead><tr><th>Số HĐ</th><th>Khách hàng</th><th>Biển số / Xe</th><th>Công ty BH</th><th>Loại BH</th><th>Thẩm định</th><th className="right">Phí BH</th><th>Hết hạn</th><th>Trạng thái</th><th>In ấn</th></tr></thead>
             <tbody>
               {rows.map(p => (
                 <tr key={p.id} className="clickable" onClick={() => setOpenId(p.id)}>
@@ -250,9 +278,10 @@ function Policies() {
                   <td className="right tnum"><b>{fmtMoney(p.premium)}</b><div className="muted">Đã thu: {fmtMoney(p.paid)}</div></td>
                   <td>{fmtDate(p.endDate)}{p.expiringSoon && <span className="badge warning" style={{ marginLeft: 4 }}>{p.daysToExpiry}N</span>}</td>
                   <td><Badge text={p.statusText} css={p.statusCss} /></td>
+                  <td onClick={e => e.stopPropagation()}><button type="button" className="btn ghost xs" onClick={e => printCert(e, p)}>In Giấy chứng nhận (.pdf)</button></td>
                 </tr>
               ))}
-              {rows.length === 0 && <tr><td colSpan={9} className="muted">Không có hợp đồng phù hợp.</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={10} className="muted">Không có hợp đồng phù hợp.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -286,6 +315,7 @@ function PolicyDrawer({ id, onClose, onChanged }) {
   return (
     <Drawer title={`${p.code} — ${p.customerName}`} onClose={onClose}
       foot={<>
+        <button className="btn ghost sm" onClick={() => api.exportPolicyCertificate(id, p.code).catch(e => flash(false, e.message))}>In Giấy chứng nhận (.pdf)</button>
         <button className="btn gray sm" onClick={onClose}>Đóng</button>
         {p.status !== 3 && <button className="btn danger sm" onClick={() => act(() => api.cancel(id), 'Đã hủy hợp đồng.')}>Hủy hợp đồng</button>}
       </>}>
@@ -413,12 +443,20 @@ function ClaimsPage() {
   const [status, setStatus] = useState('')
   const [q, setQ] = useState('')
   const [selected, setSelected] = useState(null)
+  const [msg, setMsg] = useState(null)
 
   const load = () => api.claims(status === '' ? null : Number(status), q).then(r => setRows(r.data))
   useEffect(() => { load() }, [status])
 
+  const printAssessment = async (e, c) => {
+    e.stopPropagation()
+    try { await api.exportClaimAssessment(c.id, c.code) }
+    catch (err) { setMsg({ ok: false, text: err.message }) }
+  }
+
   return (
     <>
+      <Flash msg={msg} onClose={() => setMsg(null)} />
       <div className="filter-bar">
         <div className="f-item"><label>Tìm mã BT / Hợp đồng / Biển số</label><input value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && load()} placeholder="VD: BT26..., 30A..." /></div>
         <div className="f-item" style={{ maxWidth: 180 }}><label>Trạng thái</label><select value={status} onChange={e => setStatus(e.target.value)}><option value="">Tất cả</option>{CLAIMS.map((s, i) => <option key={i} value={i}>{s}</option>)}</select></div>
@@ -427,7 +465,7 @@ function ClaimsPage() {
       <div className="card" style={{ padding: 0 }}>
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Mã BT</th><th>Số HĐ / Khách</th><th>Biển số</th><th>Sự cố tổn thất</th><th className="right">YC bồi thường</th><th className="right">Mức duyệt</th><th>Trạng thái</th></tr></thead>
+            <thead><tr><th>Mã BT</th><th>Số HĐ / Khách</th><th>Biển số</th><th>Sự cố tổn thất</th><th className="right">YC bồi thường</th><th className="right">Mức duyệt</th><th>Trạng thái</th><th>In ấn</th></tr></thead>
             <tbody>
               {rows.map(c => (
                 <tr key={c.id} className="clickable" onClick={() => setSelected(c)}>
@@ -438,9 +476,10 @@ function ClaimsPage() {
                   <td className="right tnum">{fmtMoney(c.claimAmount)}</td>
                   <td className="right tnum"><b>{c.assessedAmount ? fmtMoney(c.assessedAmount) : '—'}</b></td>
                   <td><Badge text={c.statusText} css={c.statusCss} /></td>
+                  <td onClick={e => e.stopPropagation()}><button type="button" className="btn ghost xs" onClick={e => printAssessment(e, c)}>In Biên bản giám định (.pdf)</button></td>
                 </tr>
               ))}
-              {rows.length === 0 && <tr><td colSpan={7} className="muted">Chưa có hồ sơ bồi thường nào.</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={8} className="muted">Chưa có hồ sơ bồi thường nào.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -464,6 +503,7 @@ function ClaimDrawer({ claim, onClose, onChanged }) {
   return (
     <Drawer title={`Hồ sơ bồi thường ${claim.code}`} onClose={onClose}
       foot={<>
+        <button className="btn ghost sm" onClick={() => api.exportClaimAssessment(claim.id, claim.code).catch(e => setMsg({ ok: false, text: e.message }))}>In Biên bản giám định (.pdf)</button>
         <button className="btn gray sm" onClick={onClose}>Đóng</button>
         {claim.status === 0 && <>
           <button className="btn danger sm" onClick={() => run(() => api.assessClaim(claim.id, { approve: false, assessedAmount: 0, note: note || 'Không thuộc phạm vi BH', by: 'Giám định viên' }))}>Từ chối</button>

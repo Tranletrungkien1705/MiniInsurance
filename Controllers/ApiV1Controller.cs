@@ -8,7 +8,7 @@ namespace MiniInsurance.Controllers;
 [ApiController]
 [Route("api/v1")]
 [Produces("application/json")]
-public class ApiV1Controller(IInsuranceService svc, ICache cache, ITenantContext tenant) : ControllerBase
+public class ApiV1Controller(IInsuranceService svc, IInsuranceExportService exportSvc, ICache cache, ITenantContext tenant) : ControllerBase
 {
     [HttpGet("dashboard")]
     public async Task<IActionResult> Dashboard()
@@ -142,6 +142,34 @@ public class ApiV1Controller(IInsuranceService svc, ICache cache, ITenantContext
         var (ok, msg) = await svc.SetClaimStatusAsync(id, (ClaimStatus)r.Status);
         await cache.RemoveByPrefixAsync("ins:dash:");
         return ok ? Ok(new { ok, msg }) : BadRequest(new { ok, error = msg });
+    }
+
+    [HttpGet("export/insurance.xlsx")]
+    public async Task<IActionResult> ExportInsuranceWorkbook()
+    {
+        var policies = await svc.PoliciesAsync(null, null);
+        var claims = await svc.ClaimsAsync(null, null);
+        var insurers = await svc.InsurersAsync();
+        var bytes = exportSvc.BuildInsuranceWorkbook(policies, claims, insurers);
+        return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"MiniInsurance_{DateTime.Now:yyyyMMdd}.xlsx");
+    }
+
+    [HttpGet("export/policies/{id:int}/certificate.pdf")]
+    public async Task<IActionResult> ExportPolicyCertificate(int id)
+    {
+        var policy = await svc.GetPolicyAsync(id);
+        if (policy == null) return NotFound(new { error = "Không tìm thấy hợp đồng." });
+        var bytes = exportSvc.BuildPolicyCertificatePdf(policy);
+        return File(bytes, "application/pdf", $"GiayChungNhan_{policy.Code}.pdf");
+    }
+
+    [HttpGet("export/claims/{id:int}/assessment.pdf")]
+    public async Task<IActionResult> ExportClaimAssessment(int id)
+    {
+        var claim = await svc.GetClaimAsync(id);
+        if (claim == null) return NotFound(new { error = "Không tìm thấy hồ sơ bồi thường." });
+        var bytes = exportSvc.BuildClaimAssessmentPdf(claim);
+        return File(bytes, "application/pdf", $"BienBanGiamDinh_{claim.Code}.pdf");
     }
 
     private static string UwText(UnderwritingStatus uw) => uw switch

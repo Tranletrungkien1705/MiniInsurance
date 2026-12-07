@@ -2,9 +2,11 @@ using Microsoft.EntityFrameworkCore;
 using MiniInsurance.Data;
 using MiniInsurance.Models;
 using MiniInsurance.Services;
+using QuestPDF.Infrastructure;
 using Serilog;
 
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
+QuestPDF.Settings.License = LicenseType.Community;
 FleetObs.ConfigureLogger("miniinsurance");
 
 var builder = WebApplication.CreateBuilder(args);
@@ -20,6 +22,7 @@ builder.Services.AddDbContext<AppDbContext>(o =>
 });
 builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddScoped<IInsuranceService, InsuranceService>();
+builder.Services.AddSingleton<IInsuranceExportService, InsuranceExportService>();
 builder.Services.AddFleetObs();
 builder.Services.AddControllersWithViews();
 
@@ -171,3 +174,5 @@ record RegisterOrgDto(string Name);
 record ImportInsurerDto(string? InsCompanyCode, string? InsCompanyName);
 record AutoPolicyDto(string Plate, string? VehicleModel, string? CustomerName, string? CustomerPhone, decimal SumInsured);
 record ExtClaimDto(string Plate, decimal Amount, string? Description, string? IncidentDate);
+
+public partial class Program { }

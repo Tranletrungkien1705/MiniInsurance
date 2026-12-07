@@ -22,6 +22,7 @@ public interface IInsuranceService
     Task<(bool ok, string msg)> AddReceiptAsync(int policyId, decimal amount, string method);
     Task CancelPolicyAsync(int id);
     Task<List<Claim>> ClaimsAsync(ClaimStatus? status, string? q);
+    Task<Claim?> GetClaimAsync(int id);
     Task<int> FileClaimAsync(int policyId, DateTime incidentDate, string desc, decimal amount);
     Task<(bool ok, string msg)> AssessClaimAsync(int claimId, bool approve, decimal? assessedAmount, string? note, string? by);
     Task<(bool ok, string msg)> PayoutClaimAsync(int claimId, string? refNo);
@@ -156,6 +157,9 @@ public class InsuranceService(AppDbContext db) : IInsuranceService
         var list = await query.ToListAsync();
         return list.OrderByDescending(c => c.CreatedAt).ToList();
     }
+
+    public Task<Claim?> GetClaimAsync(int id) =>
+        db.Claims.Include(c => c.Policy).ThenInclude(p => p.Insurer).FirstOrDefaultAsync(c => c.Id == id);
 
     public async Task<int> FileClaimAsync(int policyId, DateTime incidentDate, string desc, decimal amount)
     {
