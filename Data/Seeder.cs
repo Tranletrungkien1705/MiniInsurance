@@ -90,8 +90,8 @@ public static class Seeder
                 StartDate = today.AddDays(ps.EndOffsetDays - 365), EndDate = today.AddDays(ps.EndOffsetDays),
                 Note = ps.Note, CreatedAt = now.AddDays(-28),
                 Receipts = ps.Status is PolicyStatus.Active or PolicyStatus.Expired
-                    ? [new Receipt { OrgId = orgId, Amount = ps.Prem, Method = "Chuyển khoản", PaidAt = now.AddDays(-26) }]
-                    : []
+                    ? new List<Receipt> { new Receipt { OrgId = orgId, Amount = ps.Prem, Method = "Chuyển khoản", PaidAt = now.AddDays(-26) } }
+                    : new List<Receipt>()
             };
             db.Policies.Add(policy);
         }
