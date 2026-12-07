@@ -36,9 +36,12 @@ public static class Seeder
             new Insurer { OrgId = orgId, Code = "MIC", Name = "Bảo hiểm Quân đội MIC", Hotline = "1900558891" },
             new Insurer { OrgId = orgId, Code = "BIC", Name = "Bảo hiểm BIDV BIC", Hotline = "19009456" }
         };
+        var existingInsurerCodes = (await db.Insurers.IgnoreQueryFilters()
+            .Where(x => x.OrgId == orgId).Select(x => x.Code).ToListAsync())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var ins in seedInsurers)
         {
-            if (!await db.Insurers.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId && x.Code == ins.Code))
+            if (existingInsurerCodes.Add(ins.Code))
                 db.Insurers.Add(ins);
         }
         await db.SaveChangesAsync();
@@ -67,9 +70,12 @@ public static class Seeder
             ("HDBH-2603-0015", "Lê Văn Sơn", "0978445511", "30F-441.80", "Hyundai Elantra 2.0", 2022, "BIC", InsuranceType.PhysicalDamage, 610_000_000m, 9_150_000m, PolicyStatus.Cancelled, UnderwritingStatus.Rejected, 300, "Từ chối thẩm định do xe có vết va chạm chưa sửa chữa"),
             ("HDBH-2603-0016", "Hoàng Đức Thịnh", "0902778899", "30K-661.09", "Hyundai Santa Fe Exclusive", 2026, "BV", InsuranceType.PassengerAccident, 350_000_000m, 2_100_000m, PolicyStatus.Active, UnderwritingStatus.Approved, 330, "Tai nạn người ngồi 7 chỗ mức 50tr/người")
         };
+        var existingPolicyCodes = (await db.Policies.IgnoreQueryFilters()
+            .Where(p => p.OrgId == orgId).Select(p => p.Code).ToListAsync())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var ps in policySpecs)
         {
-            if (await db.Policies.IgnoreQueryFilters().AnyAsync(p => p.OrgId == orgId && p.Code == ps.Code)) continue;
+            if (!existingPolicyCodes.Add(ps.Code)) continue;
             if (!insurersByCode.TryGetValue(ps.InsCode, out var ins)) continue;
 
             var policy = new Policy
@@ -111,9 +117,12 @@ public static class Seeder
             ("BT-2603-011", "HDBH-2603-0001", 18, "Gãy tay nắm cửa lái do kẹt cơ học", 3_100_000m, 0m, ClaimStatus.Rejected, "GĐV PVI", "Từ chối: hư hỏng kỹ thuật nội tại thuộc bảo hành hãng", null),
             ("BT-2603-012", "HDBH-2603-0016", 1, "Hỗ trợ y tế hành khách va chạm nhẹ giao thông", 7_500_000m, null, ClaimStatus.Filed, null, "Đang giám định hồ sơ bệnh án & biên bản hiện trường", null)
         };
+        var existingClaimCodes = (await db.Claims.IgnoreQueryFilters()
+            .Where(c => c.OrgId == orgId).Select(c => c.Code).ToListAsync())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var cs in claimSpecs)
         {
-            if (await db.Claims.IgnoreQueryFilters().AnyAsync(c => c.OrgId == orgId && c.Code == cs.Code)) continue;
+            if (!existingClaimCodes.Add(cs.Code)) continue;
             if (!policiesByCode.TryGetValue(cs.PolicyCode, out var pol)) continue;
 
             db.Claims.Add(new Claim
@@ -177,10 +186,17 @@ public static class Seeder
             "ALTER TABLE miniinsurance.\"Claims\" ADD COLUMN IF NOT EXISTS \"PayoutRefNo\" text NULL"
         };
         foreach (var t in tables) sql.Add($"ALTER TABLE miniinsurance.\"{t}\" ADD COLUMN IF NOT EXISTS \"OrgId\" uuid NOT NULL DEFAULT '{def}'");
-        foreach (var s in sql)
+        try
         {
-            try { await db.Database.ExecuteSqlRawAsync(s); }
-            catch (Exception ex) { Log.Warning("Postgres migration ({Sql}): {Msg}", s, ex.Message); }
+            await db.Database.ExecuteSqlRawAsync(string.Join(";\n", sql));
+        }
+        catch
+        {
+            foreach (var s in sql)
+            {
+                try { await db.Database.ExecuteSqlRawAsync(s); }
+                catch (Exception ex) { Log.Warning("Postgres migration ({Sql}): {Msg}", s, ex.Message); }
+            }
         }
     }
 }

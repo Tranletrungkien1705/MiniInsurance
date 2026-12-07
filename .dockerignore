@@ -1,0 +1,10 @@
+.git/
+bin/
+obj/
+clientapp/
+node_modules/
+MiniInsurance.Tests/
+*.db
+*.db-shm
+*.db-wal
+*.log

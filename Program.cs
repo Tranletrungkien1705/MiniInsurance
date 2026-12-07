@@ -24,14 +24,43 @@ builder.Services.AddFleetObs();
 builder.Services.AddControllersWithViews();
 
 var app = builder.Build();
-using (var scope = app.Services.CreateScope())
+var isPostgres = DbUtil.IsPostgres(conn);
+if (isPostgres)
+{
+    app.Lifetime.ApplicationStarted.Register(() =>
+    {
+        _ = Task.Run(async () =>
+        {
+            for (var attempt = 1; attempt <= 4; attempt++)
+            {
+                try
+                {
+                    using var scope = app.Services.CreateScope();
+                    await Seeder.SeedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+                    Log.Information("MiniInsurance Postgres seed completed on attempt {Attempt}", attempt);
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    Log.Error(ex, "MiniInsurance Postgres seed failed (attempt {Attempt}/4)", attempt);
+                    if (attempt < 4) await Task.Delay(TimeSpan.FromSeconds(attempt * 3));
+                }
+            }
+        });
+    });
+}
+else
+{
+    using var scope = app.Services.CreateScope();
     await Seeder.SeedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+}
 
 app.UseFleetObs();
 FleetObs.ReportLicense(Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso.onrender.com", "miniinsurance");
 
 app.Use(async (ctx, next) =>
 {
+    if (ctx.Request.Path.StartsWithSegments("/healthz")) { await next(); return; }
     var key = ctx.Request.Headers["X-Api-Key"].FirstOrDefault();
     if (string.IsNullOrWhiteSpace(key)) ctx.Request.Cookies.TryGetValue(TenantContext.CookieName, out key);
     if (!string.IsNullOrWhiteSpace(key))

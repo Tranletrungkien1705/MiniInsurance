@@ -7,6 +7,8 @@ RUN dotnet publish -c Release -o /app/publish -p:UseAppHost=false
 FROM mcr.microsoft.com/dotnet/aspnet:8.0
 WORKDIR /app
 COPY --from=build /app/publish ./
-ENV DOTNET_hostBuilder__reloadConfigOnChange=false
+ENV DOTNET_hostBuilder__reloadConfigOnChange=false \
+    DOTNET_GCServer=0 \
+    DOTNET_GCHeapHardLimit=0x16000000
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "MiniInsurance.dll"]
