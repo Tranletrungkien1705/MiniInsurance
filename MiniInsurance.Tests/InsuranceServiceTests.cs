@@ -176,4 +176,21 @@ public class InsuranceServiceTests
             Assert.Equal("UNC-999", claim.PayoutRefNo);
         }
     }
+
+    [Fact]
+    public async Task Seeder_IsIdempotent_AndBackfillsRichData()
+    {
+        var conn = new SqliteConnection("DataSource=:memory:");
+        conn.Open();
+        using (conn)
+        {
+            var opt = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(conn).Options;
+            var db = new AppDbContext(opt, new TenantContext { OrgId = TenantContext.DefaultOrgId });
+            await Seeder.SeedAsync(db);
+            await Seeder.SeedAsync(db);
+            Assert.Equal(5, await db.Insurers.CountAsync());
+            Assert.Equal(16, await db.Policies.CountAsync());
+            Assert.Equal(12, await db.Claims.CountAsync());
+        }
+    }
 }
