@@ -44,6 +44,7 @@ app.Use(async (ctx, next) =>
     await next();
 });
 
+app.UseDefaultFiles();
 app.UseStaticFiles();
 app.MapGet("/healthz", () => "ok");
 
@@ -122,6 +123,7 @@ app.MapPost("/api/orgs/register", async (RegisterOrgDto dto, AppDbContext db) =>
 });
 
 app.MapControllerRoute(name: "default", pattern: "{controller=Home}/{action=Index}/{id?}");
+app.MapFallbackToFile("index.html");
 app.Run();
 
 record RegisterOrgDto(string Name);
