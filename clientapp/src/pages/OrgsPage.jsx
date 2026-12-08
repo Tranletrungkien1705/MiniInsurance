@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { api, fmtDate, fmtMoney } from '../api'
 import { Pagination } from '../components/Pagination'
 import { Badge, ConfirmModal, ExportToolbar, Modal } from '../components/UiShared'
+import { VinaConsentCheckbox, submitVinaConsent } from '../vinacore-ui/components/VinaConsentCheckbox.jsx'
 
 export function OrgsPage({ notify, onOrgSwitched }) {
   const [paged, setPaged] = useState({ items: [], total: 0, page: 1, pageSize: 15, totalPages: 1 })
@@ -9,6 +10,9 @@ export function OrgsPage({ notify, onOrgSwitched }) {
   const [pageSize, setPageSize] = useState(15)
   const [q, setQ] = useState('')
   const [createForm, setCreateForm] = useState({ name: '', code: '', taxCode: '', address: '' })
+  const [consentTier1, setConsentTier1] = useState(false)
+  const [consentTier2, setConsentTier2] = useState(true)
+  const [consentErr, setConsentErr] = useState(false)
   const [editing, setEditing] = useState(null)
   const [confirmDelete, setConfirmDelete] = useState(null)
 
@@ -22,8 +26,21 @@ export function OrgsPage({ notify, onOrgSwitched }) {
 
   const create = async () => {
     if (!createForm.name.trim()) return notify(false, 'Cần nhập tên tổ chức / chi nhánh.')
+    if (!consentTier1) {
+      setConsentErr(true)
+      return notify(false, 'Bạn cần tích xác nhận đồng ý Mức 1 (NĐ 13/2023/NĐ-CP) trước khi đăng ký.')
+    }
     try {
       const r = await api.registerOrg(createForm)
+      await submitVinaConsent('', {
+        userId: String(r.data.orgId || createForm.code || createForm.name),
+        email: `${(createForm.code || createForm.name).toLowerCase().replace(/[^a-z0-9]/g, '') || 'branch'}@miniinsurance.vn`,
+        fullName: createForm.name.trim(),
+        role: 'Tư vấn BH',
+        systemCode: 'MiniInsurance',
+        consentProfileAndLogin: consentTier1,
+        consentPreferencesAndAiHistory: consentTier2
+      }).catch(() => {})
       await api.switchOrg(r.data.apiKey)
       setCreateForm({ name: '', code: '', taxCode: '', address: '' })
       notify(true, `Đã tạo và chuyển sang tổ chức "${r.data.name}".`)
@@ -88,7 +105,16 @@ export function OrgsPage({ notify, onOrgSwitched }) {
           <div><label>Địa chỉ</label><input value={createForm.address} onChange={e => setCreateForm({ ...createForm, address: e.target.value })} /></div>
         </div>
         <div style={{ marginTop: 12 }}>
-          <button type="button" className="btn sm" onClick={create}>+ Tạo Tổ chức &amp; Chuyển sang làm việc</button>
+          <VinaConsentCheckbox
+            consentProfileAndLogin={consentTier1}
+            consentPreferencesAndAiHistory={consentTier2}
+            onChangeTier1={(v) => { setConsentTier1(v); if (v) setConsentErr(false) }}
+            onChangeTier2={setConsentTier2}
+            showError={consentErr}
+          />
+        </div>
+        <div style={{ marginTop: 12 }}>
+          <button type="button" className="btn sm" disabled={!consentTier1} onClick={create}>+ Tạo Tổ chức &amp; Chuyển sang làm việc</button>
         </div>
       </div>
 

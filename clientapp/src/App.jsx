@@ -4,6 +4,8 @@ import { api, fmtMoney, getOrgKey, setOrgKey } from './api'
 import { CommandPalette, EnterpriseBarChart, EnterpriseDonutChart, Icon } from './components/EnterprisePrimitives'
 import { Tt78XmlModal } from './components/Tt78XmlModal'
 import { Badge, Flash, Toast } from './components/UiShared'
+import { VinaCopilotDrawer } from './vinacore-ui/components/VinaCopilotDrawer.jsx'
+import { VinaConsentCheckbox, submitVinaConsent } from './vinacore-ui/components/VinaConsentCheckbox.jsx'
 import { ClaimsPage } from './pages/ClaimsPage'
 import { EndorsementsPage } from './pages/EndorsementsPage'
 import { FinancePage } from './pages/FinancePage'
@@ -171,9 +173,16 @@ export default function App() {
   const loc = useLocation()
   const nav = useNavigate()
   const [collapsed, setCollapsed] = useState(false)
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [navQ, setNavQ] = useState('')
   const [cmdOpen, setCmdOpen] = useState(false)
   const [xmlOpen, setXmlOpen] = useState(false)
+  const [consentOpen, setConsentOpen] = useState(false)
+  const [cName, setCName] = useState('Tư vấn Bảo hiểm')
+  const [cEmail, setCEmail] = useState('advisor@miniinsurance.vn')
+  const [cTier1, setCTier1] = useState(false)
+  const [cTier2, setCTier2] = useState(true)
+  const [cBusy, setCBusy] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [exportingPdf, setExportingPdf] = useState(false)
   const [topErr, setTopErr] = useState('')
@@ -244,9 +253,13 @@ export default function App() {
   }, [loc.pathname])
 
   useEffect(() => {
+    setMobileNavOpen(false)
+  }, [loc.pathname])
+
+  useEffect(() => {
     const onKey = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setCmdOpen(v => !v) }
-      else if (e.key === 'Escape') setCmdOpen(false)
+      else if (e.key === 'Escape') { setCmdOpen(false); setMobileNavOpen(false) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -262,13 +275,24 @@ export default function App() {
   return (
     <div className="vc-shell">
       <header className="vc-topbar">
-        <NavLink to="/" className="vc-brand">
-          <div className="vc-brand-mark">MI</div>
-          <div>
-            <div className="vc-brand-name">MiniInsurance</div>
-            <div className="vc-brand-sub">Bảo hiểm Xe &amp; Bồi thường</div>
-          </div>
-        </NavLink>
+        <div className="vc-topbar-left">
+          <button
+            type="button"
+            className="vc-mobile-toggle"
+            onClick={() => setMobileNavOpen(v => !v)}
+            aria-label="Mở menu"
+            aria-expanded={mobileNavOpen}
+          >
+            {mobileNavOpen ? '✕' : '☰'}
+          </button>
+          <NavLink to="/" className="vc-brand">
+            <div className="vc-brand-mark">MI</div>
+            <div>
+              <div className="vc-brand-name">MiniInsurance</div>
+              <div className="vc-brand-sub">Bảo hiểm Xe &amp; Bồi thường</div>
+            </div>
+          </NavLink>
+        </div>
         <nav className="vc-top-tabs">
           {MODULES.map(m => (
             <button key={m.key} type="button" className={`vc-top-tab ${activeMod.key === m.key ? 'active' : ''}`} onClick={() => { setNavQ(''); nav(m.defaultTo) }}>
@@ -296,6 +320,9 @@ export default function App() {
           <button type="button" className="vc-top-btn" onClick={() => setXmlOpen(true)}>
             <Icon name="fileCheck" size={14} /><span>XML TT78 / Hilo</span>
           </button>
+          <button type="button" className="vc-top-btn" onClick={() => setConsentOpen(true)}>
+            <span>NĐ 13/2023</span>
+          </button>
           <button type="button" className="vc-top-btn" onClick={() => setCmdOpen(true)}>
             <Icon name="search" size={14} /><span className="vc-kbd">Ctrl+K</span>
           </button>
@@ -303,10 +330,12 @@ export default function App() {
       </header>
 
       <div className="vc-body">
-        <aside className={`vc-sidebar ${collapsed ? 'collapsed' : ''}`}>
+        {mobileNavOpen && <div className="vc-mobile-backdrop mobile-nav-backdrop" onClick={() => setMobileNavOpen(false)} aria-hidden="true" />}
+        <aside className={`vc-sidebar ${collapsed ? 'collapsed' : ''} ${mobileNavOpen ? 'mobile-open' : ''}`}>
           <div className="vc-sidebar-head">
             <span className="vc-sidebar-title">Nghiệp vụ &amp; Master Data</span>
             <button type="button" className="vc-collapse-btn" onClick={() => setCollapsed(v => !v)}>⇄</button>
+            <button type="button" className="btn xs gray vc-mobile-only" onClick={() => setMobileNavOpen(false)} aria-label="Đóng menu">✕</button>
           </div>
           <div className="vc-sidebar-search"><input placeholder="Lọc chức năng / Master..." value={navQ} onChange={e => setNavQ(e.target.value)} /></div>
           <div className="vc-subnav">
@@ -359,6 +388,79 @@ export default function App() {
       </div>
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} items={commandItems} onNavigate={(p) => nav(p)} />
       {xmlOpen && <Tt78XmlModal receiptId={0} onClose={() => setXmlOpen(false)} notify={notify} />}
+
+      {consentOpen && (
+        <div className="vc-modal-backdrop" role="dialog" aria-modal="true" onClick={() => setConsentOpen(false)}>
+          <div className="vc-modal" onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <h3 style={{ margin: 0, fontSize: 16 }}>Đồng thuận Dữ liệu Cá nhân NĐ 13/2023</h3>
+              <button type="button" className="vc-btn" onClick={() => setConsentOpen(false)}>Đóng</button>
+            </div>
+            <div className="form-grid" style={{ marginBottom: 10 }}>
+              <div><label>Họ và tên *</label><input value={cName} onChange={e => setCName(e.target.value)} /></div>
+              <div><label>Email *</label><input type="email" value={cEmail} onChange={e => setCEmail(e.target.value)} /></div>
+            </div>
+            <VinaConsentCheckbox
+              consentProfileAndLogin={cTier1}
+              consentPreferencesAndAiHistory={cTier2}
+              onChangeTier1={setCTier1}
+              onChangeTier2={setCTier2}
+              showError={!cTier1}
+              disabled={cBusy}
+            />
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
+              <a className="vc-btn" href={`/api/v1/consent/export?download=1&email=${encodeURIComponent(cEmail)}`} target="_blank" rel="noreferrer">
+                Tải bản sao JSON
+              </a>
+              <button
+                type="button"
+                className="vc-btn vc-btn-primary"
+                disabled={cBusy || !cTier1}
+                onClick={async () => {
+                  setCBusy(true)
+                  try {
+                    await submitVinaConsent('', {
+                      email: cEmail,
+                      fullName: cName,
+                      role: 'Tư vấn BH',
+                      systemCode: 'MiniInsurance',
+                      consentProfileAndLogin: cTier1,
+                      consentPreferencesAndAiHistory: cTier2
+                    })
+                    notify(true, 'Đã ghi nhận đồng thuận NĐ 13/2023.')
+                    setConsentOpen(false)
+                  } catch (ex) {
+                    notify(false, ex.message)
+                  } finally {
+                    setCBusy(false)
+                  }
+                }}
+              >
+                {cBusy ? 'Đang lưu...' : 'Xác nhận lưu đồng thuận'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <VinaCopilotDrawer
+        botName="InsuranceCopilot"
+        roleLabel="Tư vấn BH · Giám định viên"
+        suggestedPrompts={[
+          'Tính phí bảo hiểm vật chất xe 850 triệu có thủy kích',
+          'Danh sách hợp đồng sắp hết hạn tái tục 30 ngày',
+          'Tạo báo giá bảo hiểm cho anh Minh 0905111222 biển số 30K-668.88',
+          'Mở hồ sơ bồi thường FNOL cho xe 30K-888.66'
+        ]}
+        welcomeMessage="Xin chào! Tôi là InsuranceCopilot của MiniInsurance. Tôi có thể tính phí Vật chất & TNDS NĐ 67/2023, liệt kê đơn sắp tái tục 30 ngày, lập báo giá hoặc mở hồ sơ bồi thường FNOL."
+        onActionConfirmed={(data) => {
+          if (data?.entityCode) {
+            notify(true, `InsuranceCopilot đã thực thi (${data.entityCode}).`)
+            setOrgVersion(v => v + 1)
+          }
+        }}
+      />
+
       <Toast toast={toast} onClose={() => setToast(null)} />
     </div>
   )

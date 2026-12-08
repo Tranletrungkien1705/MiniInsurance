@@ -4,6 +4,8 @@ using MiniInsurance.Data;
 using MiniInsurance.Models;
 using MiniInsurance.Services;
 using Serilog;
+using VinaCore.Core;
+using VinaCore.Core.Copilot;
 
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 FleetObs.ConfigureLogger("miniinsurance");
@@ -24,6 +26,43 @@ builder.Services.AddScoped<IInsuranceService, InsuranceService>();
 builder.Services.AddScoped<IEnterpriseInsuranceService, EnterpriseInsuranceService>();
 builder.Services.AddSingleton<IInsuranceExportService, InsuranceExportService>();
 builder.Services.AddHostedService<PolicyExpiryHostedService>();
+builder.Services.AddAuthentication();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<IVinaCopilotTool, CalculateInsurancePremiumTool>();
+builder.Services.AddSingleton<IVinaCopilotTool, ListExpiringPolicies30dTool>();
+builder.Services.AddSingleton<IVinaCopilotTool, CreatePolicyQuoteDraftTool>();
+builder.Services.AddSingleton<IVinaCopilotTool, OpenFnolClaimDraftTool>();
+builder.Services.AddVinaCorePlatform(opts =>
+{
+    opts.ConnectionString = conn;
+    opts.SystemCode = "MiniInsurance";
+    opts.Persona = new VinaCopilotPersona(
+        BotName: "InsuranceCopilot",
+        SystemCode: "MiniInsurance",
+        RoleTitle: "Trợ lý Bảo hiểm · Tư vấn BH & Giám định viên",
+        WelcomeMessage: "Xin chào! Tôi là InsuranceCopilot của MiniInsurance. Tôi có thể tính phí Vật chất & TNDS NĐ 67/2023, liệt kê đơn sắp tái tục 30 ngày, lập báo giá hoặc mở hồ sơ bồi thường FNOL.",
+        SuggestedPrompts:
+        [
+            "Tính phí bảo hiểm vật chất xe 850 triệu có thủy kích",
+            "Danh sách hợp đồng sắp hết hạn tái tục 30 ngày",
+            "Tạo báo giá bảo hiểm cho anh Minh 0905111222 biển số 30K-668.88",
+            "Mở hồ sơ bồi thường FNOL cho xe 30K-888.66"
+        ],
+        SystemInstruction: "Ưu tiên tính phí NĐ 67/2023, liệt kê tái tục 30 ngày, tạo báo giá hoặc mở hồ sơ FNOL (chỉ Giám định viên/Admin).");
+    opts.ResolveActor = http =>
+    {
+        if (http.User.Identity?.IsAuthenticated == true)
+        {
+            return VinaCopilotEndpoints.DefaultResolveActor(http, null);
+        }
+        return new CopilotActorContext(
+            UserId: "insurance-advisor",
+            Email: null,
+            FullName: "Tư vấn Bảo hiểm",
+            Roles: ["Tư vấn BH"],
+            IpAddress: http.Connection.RemoteIpAddress?.ToString());
+    };
+});
 builder.Services.AddFleetObs();
 builder.Services.AddControllers();
 
@@ -102,6 +141,7 @@ app.Use(async (ctx, next) =>
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
+app.UseAuthentication();
 app.MapGet("/healthz", () => "ok");
 app.MapGet("/favicon.ico", () =>
 {
@@ -219,6 +259,7 @@ app.MapPost("/api/orgs/register", async (RegisterOrgDto dto, AppDbContext db) =>
 });
 
 app.MapControllers();
+app.UseVinaCorePlatform();
 app.MapFallbackToFile("index.html");
 app.Run();
 
