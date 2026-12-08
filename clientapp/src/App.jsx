@@ -6,6 +6,7 @@ import { Tt78XmlModal } from './components/Tt78XmlModal'
 import { Badge, Flash, Toast } from './components/UiShared'
 import { VinaCopilotDrawer } from './vinacore-ui/components/VinaCopilotDrawer.jsx'
 import { VinaConsentCheckbox, submitVinaConsent } from './vinacore-ui/components/VinaConsentCheckbox.jsx'
+import { VinaWorkflowMap } from './vinacore-ui/index.js'
 import { ClaimsPage } from './pages/ClaimsPage'
 import { EndorsementsPage } from './pages/EndorsementsPage'
 import { FinancePage } from './pages/FinancePage'
@@ -52,28 +53,30 @@ const MODULES = [
 ]
 
 const SIDEBAR_GROUPS = [
-  { group: 'Tổng quan & Khai thác', items: [
+  { group: '1. Tiếp nhận & Định phí (B1–B2)', items: [
     { path: '/', label: 'Bảng điều hành Bảo hiểm', icon: 'dashboard' },
-    { path: '/quotes', label: 'Báo giá Đa hãng & Tra cứu Xe', icon: 'search' },
-    { path: '/policies', label: 'Hợp đồng BH & Thu phí', icon: 'shield' },
-    { path: '/endorsements', label: 'Sửa đổi bổ sung (SĐBS)', icon: 'edit' },
-    { path: '/renewals', label: 'Hàng đợi Tái tục (30/60N)', icon: 'refresh' }
-  ]},
-  { group: 'Bồi thường & Tài chính', items: [
-    { path: '/claims', label: 'Giám định & Chi trả 5 bước', icon: 'alert' },
-    { path: '/finance', label: 'Hoa hồng TT67 & Bordereaux', icon: 'fileCheck' },
-    { path: '/reports', label: '8 Báo cáo BI & Pháp lý TT67', icon: 'barChart' }
-  ]},
-  { group: 'Danh mục Master (10)', items: [
-    { path: '/insurers', label: 'Công ty Bảo hiểm đối tác', icon: 'users' },
     { path: '/masters/customers', label: 'Khách hàng / Chủ xe (KYC)', icon: 'users' },
     { path: '/masters/vehicles', label: 'Phương tiện & Số khung VIN', icon: 'shield' },
-    { path: '/masters/tariffs', label: 'Sản phẩm & Biểu phí NĐ67', icon: 'barChart' },
-    { path: '/masters/riders', label: 'Điều khoản Bổ sung (ĐKBS)', icon: 'fileCheck' },
+    { path: '/quotes', label: 'Báo giá Đa hãng & Định phí NĐ67', icon: 'search' },
+    { path: '/masters/tariffs', label: 'Sản phẩm & Biểu phí NĐ67', icon: 'barChart' }
+  ]},
+  { group: '2. Thẩm định UW & Tài chính TT78 (B3–B4)', items: [
+    { path: '/policies', label: 'Hợp đồng BH, UW & Cấp đơn', icon: 'shield' },
+    { path: '/finance', label: 'Thu phí, Hoa hồng TT67 & Bordereaux', icon: 'fileCheck' },
+    { path: '/masters/commission-schemes', label: 'Biểu Hoa hồng TT67', icon: 'fileCheck' },
+    { path: '/masters/riders', label: 'Điều khoản Bổ sung (ĐKBS)', icon: 'fileCheck' }
+  ]},
+  { group: '3. Hậu mãi, Bồi thường & BI (B5–B7)', items: [
+    { path: '/endorsements', label: 'Sửa đổi bổ sung (SĐBS)', icon: 'edit' },
+    { path: '/renewals', label: 'Hàng đợi Tái tục (30/60N)', icon: 'refresh' },
+    { path: '/claims', label: 'Giám định & Chi trả 5 bước', icon: 'alert' },
+    { path: '/reports', label: '8 Báo cáo BI, Loss Ratio & TT67', icon: 'barChart' }
+  ]},
+  { group: '4. Danh mục Đối tác & Quản trị', items: [
+    { path: '/insurers', label: 'Công ty Bảo hiểm đối tác', icon: 'users' },
     { path: '/masters/agents', label: 'Tư vấn viên & CCĐL BTC', icon: 'users' },
     { path: '/masters/garages', label: 'Xưởng Gara Bảo lãnh', icon: 'building' },
     { path: '/masters/banks', label: 'Ngân hàng Thụ hưởng', icon: 'building' },
-    { path: '/masters/commission-schemes', label: 'Biểu Hoa hồng TT67', icon: 'fileCheck' },
     { path: '/masters/audit', label: 'Nhật ký Audit & Outbox', icon: 'alert' },
     { path: '/orgs', label: 'Tổ chức / Multi-Tenant', icon: 'building' }
   ]}
@@ -99,8 +102,103 @@ function Dashboard({ notify }) {
     { label: 'Đã hủy', value: policies.filter(p => p.status === 3).length, color: '#64748b' }
   ]
 
+  const insPipelineSteps = [
+    {
+      id: 'ins-b1',
+      stepNo: 1,
+      phase: 'input',
+      title: 'Hồ sơ Chủ xe & Phương tiện VIN',
+      subtitle: 'Thu thập KYC Chủ xe, Giấy đăng ký & Số khung VIN phương tiện',
+      role: 'Tư vấn BH',
+      count: d.policies,
+      countLabel: 'hồ sơ',
+      status: 'ok',
+      route: '/masters/customers'
+    },
+    {
+      id: 'ins-b2',
+      stepNo: 2,
+      phase: 'input',
+      title: 'Định phí TNDS NĐ67 & Vật chất xe',
+      subtitle: 'Tính phí TNDS bắt buộc NĐ 67/2023 & Vật chất xe đa hãng',
+      role: 'Thẩm định',
+      count: d.motorCount ?? d.policies,
+      countLabel: 'xe báo giá',
+      status: 'ok',
+      route: '/quotes'
+    },
+    {
+      id: 'ins-b3',
+      stepNo: 3,
+      phase: 'approve',
+      title: 'Thẩm định Rủi ro (UW) & Cấp đơn',
+      subtitle: 'Kiểm duyệt Underwriting (UW), cấp Giấy chứng nhận & Hợp đồng BH',
+      role: 'Thẩm định',
+      count: d.pendingUw ?? 0,
+      countLabel: 'chờ UW',
+      status: (d.pendingUw ?? 0) > 0 ? 'warn' : 'ok',
+      route: '/policies'
+    },
+    {
+      id: 'ins-b4',
+      stepNo: 4,
+      phase: 'finance',
+      title: 'Thu phí, Hoa hồng & HĐĐT TT78',
+      subtitle: 'Đối soát thu phí đại lý, tính hoa hồng TT67 & phát hành HĐĐT TT78',
+      role: 'Kế toán',
+      count: d.active,
+      countLabel: 'HĐ hiệu lực',
+      status: 'ok',
+      route: '/finance'
+    },
+    {
+      id: 'ins-b5',
+      stepNo: 5,
+      phase: 'process',
+      title: 'Sửa đổi Bổ sung / Tái tục T-30',
+      subtitle: 'Xử lý SĐBS (biển số, STBH, ngân hàng) & tái tục trước hạn 30 ngày',
+      role: 'CSKH',
+      count: d.expiringSoon,
+      countLabel: 'tái tục T-30',
+      status: (d.expiringSoon || 0) > 0 ? 'warn' : 'ok',
+      route: '/renewals'
+    },
+    {
+      id: 'ins-b6',
+      stepNo: 6,
+      phase: 'approve',
+      title: 'Tiếp nhận & Duyệt Bồi thường',
+      subtitle: 'Tiếp nhận FNOL, giám định Gara bảo lãnh, duyệt báo giá & chi trả',
+      role: 'Bồi thường',
+      count: d.openClaims,
+      countLabel: 'HS mở',
+      status: (d.openClaims || 0) > 0 ? 'warn' : 'ok',
+      route: '/claims'
+    },
+    {
+      id: 'ins-b7',
+      stepNo: 7,
+      phase: 'done',
+      title: 'Bordereau, Loss Ratio & Doanh thu',
+      subtitle: 'Tổng hợp Bordereaux tái bảo hiểm, tỷ lệ bồi thường & 8 báo cáo TT67',
+      role: 'Quản lý',
+      count: 8,
+      countLabel: 'báo cáo BI',
+      status: 'ok',
+      route: '/reports'
+    }
+  ]
+
   return (
     <>
+      <VinaWorkflowMap
+        title="Quy trình Nghiệp vụ Bảo hiểm Ô tô & Bồi thường (7 Bước Đầu – Cuối)"
+        subtitle="Luồng xử lý chuẩn từ KYC Chủ xe/VIN → Định phí NĐ 67 → Thẩm định UW & Cấp đơn → Thu phí & HĐĐT TT78 → SĐBS/Tái tục T-30 → Bồi thường → Bordereau BI."
+        steps={insPipelineSteps}
+        activeStepId="ins-b1"
+        onSelectStep={(step) => step?.route && nav(step.route)}
+      />
+
       <div className="kpi-grid">
         <div className="kpi" onClick={() => nav('/policies')}>
           <div className="kpi-top"><span className="kpi-label">Tổng Hợp đồng BH</span><div className="kpi-icon"><Icon name="shield" /></div></div>
@@ -344,7 +442,7 @@ export default function App() {
               if (items.length === 0) return null
               return (
                 <div key={grp.group} style={{ marginBottom: 8 }}>
-                  {!collapsed && <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)', padding: '6px 10px 3px' }}>{grp.group}</div>}
+                  {!collapsed && <div className="vc-nav-group" style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)', padding: '8px 10px 3px' }}>{grp.group}</div>}
                   {items.map(it => (
                     <NavLink key={it.path} to={it.path} end={it.path === '/'} className={({ isActive }) => `vc-sublink ${isActive ? 'active' : ''}`}>
                       <Icon name={it.icon} size={15} /><span>{it.label}</span>
@@ -446,6 +544,7 @@ export default function App() {
       <VinaCopilotDrawer
         botName="InsuranceCopilot"
         roleLabel="Tư vấn BH · Giám định viên"
+        providerLabel="Gemini 3.5 Flash · Hybrid AI"
         suggestedPrompts={[
           'Tính phí bảo hiểm vật chất xe 850 triệu có thủy kích',
           'Danh sách hợp đồng sắp hết hạn tái tục 30 ngày',

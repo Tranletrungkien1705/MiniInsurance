@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { api, fmtDate, fmtMoney } from '../api'
 import { Pagination } from '../components/Pagination'
 import { Badge, ExportToolbar, Modal } from '../components/UiShared'
 
 export function RenewalsPage({ notify }) {
+  const nav = useNavigate()
   const [windowFilter, setWindowFilter] = useState('all')
   const [q, setQ] = useState('')
   const [page, setPage] = useState(1)
@@ -47,6 +49,7 @@ export function RenewalsPage({ notify }) {
           </select>
         </div>
         <button type="button" className="btn ghost sm" onClick={search}>Lọc danh sách</button>
+        <button type="button" className="btn ghost sm" onClick={() => nav('/endorsements')}>Mở SĐBS Hợp đồng →</button>
       </div>
 
       <ExportToolbar

@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { api, fmtDate, fmtMoney } from '../api'
 import { Pagination } from '../components/Pagination'
 import { Badge, ExportToolbar, Modal } from '../components/UiShared'
 
 export function EndorsementsPage({ notify }) {
+  const nav = useNavigate()
   const [paged, setPaged] = useState({ items: [], total: 0, page: 1, pageSize: 15, totalPages: 1 })
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(15)
@@ -74,6 +76,7 @@ export function EndorsementsPage({ notify }) {
           </select>
         </div>
         <button type="button" className="btn ghost sm" onClick={() => load(1, pageSize)}>Lọc</button>
+        <button type="button" className="btn ghost sm" onClick={() => nav('/renewals')}>Hàng đợi Tái tục T-30 →</button>
         <button type="button" className="btn sm" onClick={() => setCreateOpen(true)}>+ Tạo Phụ lục SĐBS</button>
       </div>
 
