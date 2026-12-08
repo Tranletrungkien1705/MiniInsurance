@@ -55,6 +55,7 @@ export const api = {
   payoutClaim: (cid, b) => req(`/claims/${cid}/payout`, { method: 'POST', body: b || {} }),
   claimStatus: (cid, status) => req(`/claims/${cid}/status`, { method: 'POST', body: { status } }),
   exportWorkbook: () => downloadBlob('/export/insurance.xlsx', 'MiniInsurance.xlsx'),
+  exportSummaryPdf: () => downloadBlob('/export/insurance.pdf', 'MiniInsurance_BaoCao.pdf'),
   exportPolicyCertificate: (id, code) => downloadBlob(`/export/policies/${id}/certificate.pdf`, `GiayChungNhan_${code || id}.pdf`),
   exportClaimAssessment: (id, code) => downloadBlob(`/export/claims/${id}/assessment.pdf`, `BienBanGiamDinh_${code || id}.pdf`)
 }

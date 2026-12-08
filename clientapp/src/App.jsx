@@ -53,6 +53,7 @@ function Layout() {
   const [navQ, setNavQ] = useState('')
   const [cmdOpen, setCmdOpen] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const [exportingPdf, setExportingPdf] = useState(false)
   const [topErr, setTopErr] = useState('')
 
   const handleExportWorkbook = async () => {
@@ -64,6 +65,18 @@ function Layout() {
       setTopErr(e.message || 'Không thể xuất Excel.')
     } finally {
       setExporting(false)
+    }
+  }
+
+  const handleExportPdf = async () => {
+    setExportingPdf(true)
+    setTopErr('')
+    try {
+      await api.exportSummaryPdf()
+    } catch (e) {
+      setTopErr(e.message || 'Không thể xuất PDF.')
+    } finally {
+      setExportingPdf(false)
     }
   }
 
@@ -107,6 +120,9 @@ function Layout() {
         <div className="vc-top-right">
           <button type="button" className="vc-top-btn" disabled={exporting} onClick={handleExportWorkbook}>
             <Icon name="fileCheck" size={14} /><span>{exporting ? 'Đang xuất Excel...' : 'Xuất Excel Bảo hiểm (.xlsx)'}</span>
+          </button>
+          <button type="button" className="vc-top-btn" disabled={exportingPdf} onClick={handleExportPdf}>
+            <Icon name="printer" size={14} /><span>{exportingPdf ? 'Đang tạo PDF...' : 'In / Tải PDF'}</span>
           </button>
           <button type="button" className="vc-top-btn" onClick={() => setCmdOpen(true)}>
             <Icon name="search" size={14} /><span>Tìm nhanh</span><span className="vc-kbd">Ctrl+K</span>

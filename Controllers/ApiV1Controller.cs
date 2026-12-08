@@ -154,6 +154,16 @@ public class ApiV1Controller(IInsuranceService svc, IInsuranceExportService expo
         return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"MiniInsurance_{DateTime.Now:yyyyMMdd}.xlsx");
     }
 
+    [HttpGet("export/insurance.pdf")]
+    public async Task<IActionResult> ExportInsurancePdf()
+    {
+        var policies = await svc.PoliciesAsync(null, null);
+        var claims = await svc.ClaimsAsync(null, null);
+        var insurers = await svc.InsurersAsync();
+        var bytes = exportSvc.BuildInsuranceSummaryPdf(policies, claims, insurers);
+        return File(bytes, "application/pdf", $"MiniInsurance_BaoCao_{DateTime.Now:yyyyMMdd}.pdf");
+    }
+
     [HttpGet("export/policies/{id:int}/certificate.pdf")]
     public async Task<IActionResult> ExportPolicyCertificate(int id)
     {

@@ -122,4 +122,16 @@ public sealed class ExportEndpointsTests : IClassFixture<MiniInsuranceWebFactory
         var resp = await _client.GetAsync("/api/v1/export/claims/999999/assessment.pdf");
         Assert.Equal(HttpStatusCode.NotFound, resp.StatusCode);
     }
+
+    [Fact]
+    public async Task ExportInsuranceSummaryPdf_ReturnsValidPdf()
+    {
+        var resp = await _client.GetAsync("/api/v1/export/insurance.pdf");
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        Assert.Equal("application/pdf", resp.Content.Headers.ContentType?.MediaType);
+
+        var bytes = await resp.Content.ReadAsByteArrayAsync();
+        Assert.True(bytes.Length > 1000);
+        Assert.Equal("%PDF-", Encoding.ASCII.GetString(bytes, 0, 5));
+    }
 }

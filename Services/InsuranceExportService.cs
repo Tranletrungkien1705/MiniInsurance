@@ -9,6 +9,7 @@ namespace MiniInsurance.Services;
 public interface IInsuranceExportService
 {
     byte[] BuildInsuranceWorkbook(IReadOnlyList<Policy> policies, IReadOnlyList<Claim> claims, IReadOnlyList<Insurer> insurers);
+    byte[] BuildInsuranceSummaryPdf(IReadOnlyList<Policy> policies, IReadOnlyList<Claim> claims, IReadOnlyList<Insurer> insurers);
     byte[] BuildPolicyCertificatePdf(Policy policy);
     byte[] BuildClaimAssessmentPdf(Claim claim);
 }
@@ -590,6 +591,135 @@ public sealed class InsuranceExportService : IInsuranceExportService
                             right.Item().Height(48);
                             right.Item().AlignCenter().Text(p?.CustomerName ?? "Khách hàng").FontSize(9).SemiBold();
                         });
+                    });
+                });
+
+                page.Footer().BorderTop(0.5f).BorderColor(SlateBorderHex).PaddingTop(6).Row(f =>
+                {
+                    f.RelativeItem().Text($"MiniInsurance • Xuất lúc {DateTime.Now:dd/MM/yyyy HH:mm}").FontSize(8).FontColor(SlateMutedHex);
+                    f.RelativeItem().AlignRight().Text(t =>
+                    {
+                        t.DefaultTextStyle(s => s.FontSize(8).FontColor(SlateMutedHex));
+                        t.Span("Trang ");
+                        t.CurrentPageNumber();
+                        t.Span(" / ");
+                        t.TotalPages();
+                    });
+                });
+            });
+        }).GeneratePdf();
+    }
+
+    public byte[] BuildInsuranceSummaryPdf(IReadOnlyList<Policy> policies, IReadOnlyList<Claim> claims, IReadOnlyList<Insurer> insurers)
+    {
+        var totalPremium = policies.Sum(p => p.Premium);
+        var totalPaid = policies.Sum(p => p.Paid);
+        var totalClaimRequested = claims.Sum(c => c.ClaimAmount);
+
+        return Document.Create(container =>
+        {
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4);
+                page.MarginHorizontal(28);
+                page.MarginVertical(24);
+                page.PageColor(Colors.White);
+                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(9.5f).FontColor(SlateDarkHex));
+
+                page.Header().Column(col =>
+                {
+                    col.Item().Background(TealHex).Padding(14).Row(row =>
+                    {
+                        row.RelativeItem(3).Column(left =>
+                        {
+                            left.Item().Text("BÁO CÁO TỔNG HỢP BẢO HIỂM XE CƠ GIỚI").FontSize(14f).Bold().FontColor(Colors.White);
+                            left.Item().PaddingTop(2).Text($"MiniInsurance • Hợp đồng: {policies.Count} • Bồi thường: {claims.Count} • Hãng BH: {insurers.Count}").FontSize(9f).FontColor("#CCFBF1");
+                        });
+                        row.RelativeItem(2).AlignRight().Column(right =>
+                        {
+                            right.Item().AlignRight().Text($"Tổng phí BH: {FmtMoney(totalPremium)}").FontSize(10.5f).Bold().FontColor(Colors.White);
+                            right.Item().AlignRight().PaddingTop(2).Text($"Đã thu: {FmtMoney(totalPaid)}").FontSize(9f).SemiBold().FontColor("#FEF3C7");
+                        });
+                    });
+                });
+
+                page.Content().PaddingVertical(12).Column(col =>
+                {
+                    col.Spacing(10);
+
+                    col.Item().Text($"1. DANH SÁCH HỢP ĐỒNG BẢO HIỂM ({policies.Count})").FontSize(10.5f).Bold().FontColor(TealHex);
+                    col.Item().Border(0.75f).BorderColor(SlateBorderHex).Table(t =>
+                    {
+                        t.ColumnsDefinition(c =>
+                        {
+                            c.RelativeColumn(1.1f);
+                            c.RelativeColumn(1.7f);
+                            c.RelativeColumn(1.1f);
+                            c.RelativeColumn(1.3f);
+                            c.RelativeColumn(1.1f);
+                        });
+                        t.Header(h =>
+                        {
+                            AddTableHeaderCell(h.Cell(), "Mã HĐ");
+                            AddTableHeaderCell(h.Cell(), "Khách hàng");
+                            AddTableHeaderCell(h.Cell(), "Biển số");
+                            AddTableHeaderCell(h.Cell(), "Phí BH", right: true);
+                            AddTableHeaderCell(h.Cell(), "Trạng thái", center: true);
+                        });
+
+                        if (policies.Count == 0)
+                        {
+                            t.Cell().ColumnSpan(5).Padding(8).AlignCenter().Text("Chưa có hợp đồng bảo hiểm.").Italic().FontColor(SlateMutedHex);
+                        }
+                        else
+                        {
+                            for (var i = 0; i < Math.Min(policies.Count, 12); i++)
+                            {
+                                var p = policies[i];
+                                var bg = i % 2 == 1 ? "#F8FAFC" : "#FFFFFF";
+                                AddTableDataCell(t.Cell(), p.Code, bg, bold: true);
+                                AddTableDataCell(t.Cell(), p.CustomerName, bg);
+                                AddTableDataCell(t.Cell(), p.VehiclePlate, bg);
+                                AddTableDataCell(t.Cell(), FmtMoney(p.Premium), bg, right: true);
+                                AddTableDataCell(t.Cell(), Ui.Status(p.Status).text, bg, center: true);
+                            }
+                        }
+                    });
+
+                    col.Item().Text($"2. HỒ SƠ BỒI THƯỜNG ({claims.Count} · Yêu cầu: {FmtMoney(totalClaimRequested)})").FontSize(10.5f).Bold().FontColor(TealHex);
+                    col.Item().Border(0.75f).BorderColor(SlateBorderHex).Table(t =>
+                    {
+                        t.ColumnsDefinition(c =>
+                        {
+                            c.RelativeColumn(1.1f);
+                            c.RelativeColumn(2.1f);
+                            c.RelativeColumn(1.3f);
+                            c.RelativeColumn(1.2f);
+                        });
+                        t.Header(h =>
+                        {
+                            AddTableHeaderCell(h.Cell(), "Mã HSBT");
+                            AddTableHeaderCell(h.Cell(), "Mô tả tổn thất");
+                            AddTableHeaderCell(h.Cell(), "Yêu cầu bồi thường", right: true);
+                            AddTableHeaderCell(h.Cell(), "Trạng thái", center: true);
+                        });
+
+                        if (claims.Count == 0)
+                        {
+                            t.Cell().ColumnSpan(4).Padding(8).AlignCenter().Text("Chưa có hồ sơ bồi thường.").Italic().FontColor(SlateMutedHex);
+                        }
+                        else
+                        {
+                            for (var i = 0; i < Math.Min(claims.Count, 10); i++)
+                            {
+                                var c = claims[i];
+                                var bg = i % 2 == 1 ? "#F8FAFC" : "#FFFFFF";
+                                AddTableDataCell(t.Cell(), c.Code, bg, bold: true);
+                                AddTableDataCell(t.Cell(), c.Description, bg);
+                                AddTableDataCell(t.Cell(), FmtMoney(c.ClaimAmount), bg, right: true);
+                                AddTableDataCell(t.Cell(), Ui.Claim(c.Status).text, bg, center: true);
+                            }
+                        }
                     });
                 });
 
