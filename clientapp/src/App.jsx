@@ -2,11 +2,16 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { api, fmtMoney, getOrgKey, setOrgKey } from './api'
 import { CommandPalette, EnterpriseBarChart, EnterpriseDonutChart, Icon } from './components/EnterprisePrimitives'
+import { Tt78XmlModal } from './components/Tt78XmlModal'
 import { Badge, Flash, Toast } from './components/UiShared'
 import { ClaimsPage } from './pages/ClaimsPage'
+import { EndorsementsPage } from './pages/EndorsementsPage'
+import { FinancePage } from './pages/FinancePage'
 import { InsurersPage } from './pages/InsurersPage'
+import { MastersPage } from './pages/MastersPage'
 import { OrgsPage } from './pages/OrgsPage'
 import { PoliciesPage, PolicyDrawer } from './pages/PoliciesPage'
+import { QuotesPage } from './pages/QuotesPage'
 import { RenewalsPage } from './pages/RenewalsPage'
 import { ReportsPage } from './pages/ReportsPage'
 
@@ -14,25 +19,61 @@ const MODULES = [
   { key: 'overview', label: 'Tổng quan', icon: 'dashboard', defaultTo: '/', items: [
     { to: '/', label: 'Bảng điều hành Bảo hiểm', icon: 'dashboard', end: true }
   ]},
-  { key: 'policies', label: 'Hợp đồng BH', icon: 'shield', defaultTo: '/policies', items: [
+  { key: 'policies', label: 'Khai thác', icon: 'shield', defaultTo: '/policies', items: [
+    { to: '/quotes', label: 'Báo giá Đa hãng & Tra cứu Xe', icon: 'search', end: true },
     { to: '/policies', label: 'Danh sách Hợp đồng & Thu phí', icon: 'shield', end: true },
+    { to: '/endorsements', label: 'Sửa đổi bổ sung (SĐBS)', icon: 'edit', end: true },
     { to: '/renewals', label: 'Hàng đợi Tái tục (30/60N)', icon: 'refresh', end: true }
-  ]},
-  { key: 'renewals', label: 'Tái tục', icon: 'refresh', defaultTo: '/renewals', items: [
-    { to: '/renewals', label: 'Hàng đợi Tái tục (30/60N)', icon: 'refresh', end: true },
-    { to: '/policies', label: 'Danh sách Hợp đồng & Thu phí', icon: 'shield', end: true }
   ]},
   { key: 'claims', label: 'Bồi thường', icon: 'alert', defaultTo: '/claims', items: [
     { to: '/claims', label: 'Giám định & Chi trả 5 bước', icon: 'alert', end: true }
   ]},
-  { key: 'insurers', label: 'Đối tác BH', icon: 'users', defaultTo: '/insurers', items: [
-    { to: '/insurers', label: 'Công ty Bảo hiểm liên kết', icon: 'users', end: true }
+  { key: 'finance', label: 'Tài chính', icon: 'fileCheck', defaultTo: '/finance', items: [
+    { to: '/finance', label: 'Hoa hồng TT67 & Bordereaux', icon: 'fileCheck', end: true }
+  ]},
+  { key: 'masters', label: 'Danh mục', icon: 'users', defaultTo: '/insurers', items: [
+    { to: '/insurers', label: 'Công ty Bảo hiểm liên kết', icon: 'users', end: true },
+    { to: '/masters/customers', label: 'Khách hàng / Chủ xe (KYC)', icon: 'users', end: true },
+    { to: '/masters/vehicles', label: 'Phương tiện & Số khung VIN', icon: 'shield', end: true },
+    { to: '/masters/tariffs', label: 'Sản phẩm & Biểu phí NĐ67', icon: 'barChart', end: true },
+    { to: '/masters/riders', label: 'Điều khoản Bổ sung (ĐKBS)', icon: 'fileCheck', end: true },
+    { to: '/masters/agents', label: 'Tư vấn viên & CCĐL BTC', icon: 'users', end: true },
+    { to: '/masters/garages', label: 'Gara Bảo lãnh MiniService', icon: 'building', end: true },
+    { to: '/masters/banks', label: 'Ngân hàng Thụ hưởng', icon: 'building', end: true },
+    { to: '/masters/commission-schemes', label: 'Biểu Hoa hồng TT67', icon: 'fileCheck', end: true },
+    { to: '/masters/audit', label: 'Nhật ký Audit & Outbox', icon: 'alert', end: true },
+    { to: '/orgs', label: 'Tổ chức / Multi-Tenant', icon: 'building', end: true }
   ]},
   { key: 'reports', label: 'Báo cáo BI', icon: 'barChart', defaultTo: '/reports', items: [
-    { to: '/reports', label: 'Hoa hồng TT67 & Loss Ratio BI', icon: 'barChart', end: true }
+    { to: '/reports', label: '8 Báo cáo BI & Pháp lý TT67', icon: 'barChart', end: true }
+  ]}
+]
+
+const SIDEBAR_GROUPS = [
+  { group: 'Tổng quan & Khai thác', items: [
+    { path: '/', label: 'Bảng điều hành Bảo hiểm', icon: 'dashboard' },
+    { path: '/quotes', label: 'Báo giá Đa hãng & Tra cứu Xe', icon: 'search' },
+    { path: '/policies', label: 'Hợp đồng BH & Thu phí', icon: 'shield' },
+    { path: '/endorsements', label: 'Sửa đổi bổ sung (SĐBS)', icon: 'edit' },
+    { path: '/renewals', label: 'Hàng đợi Tái tục (30/60N)', icon: 'refresh' }
   ]},
-  { key: 'orgs', label: 'Tổ chức', icon: 'building', defaultTo: '/orgs', items: [
-    { to: '/orgs', label: 'Quản trị Tổ chức / Chi nhánh', icon: 'building', end: true }
+  { group: 'Bồi thường & Tài chính', items: [
+    { path: '/claims', label: 'Giám định & Chi trả 5 bước', icon: 'alert' },
+    { path: '/finance', label: 'Hoa hồng TT67 & Bordereaux', icon: 'fileCheck' },
+    { path: '/reports', label: '8 Báo cáo BI & Pháp lý TT67', icon: 'barChart' }
+  ]},
+  { group: 'Danh mục Master (10)', items: [
+    { path: '/insurers', label: 'Công ty Bảo hiểm đối tác', icon: 'users' },
+    { path: '/masters/customers', label: 'Khách hàng / Chủ xe (KYC)', icon: 'users' },
+    { path: '/masters/vehicles', label: 'Phương tiện & Số khung VIN', icon: 'shield' },
+    { path: '/masters/tariffs', label: 'Sản phẩm & Biểu phí NĐ67', icon: 'barChart' },
+    { path: '/masters/riders', label: 'Điều khoản Bổ sung (ĐKBS)', icon: 'fileCheck' },
+    { path: '/masters/agents', label: 'Tư vấn viên & CCĐL BTC', icon: 'users' },
+    { path: '/masters/garages', label: 'Xưởng Gara Bảo lãnh', icon: 'building' },
+    { path: '/masters/banks', label: 'Ngân hàng Thụ hưởng', icon: 'building' },
+    { path: '/masters/commission-schemes', label: 'Biểu Hoa hồng TT67', icon: 'fileCheck' },
+    { path: '/masters/audit', label: 'Nhật ký Audit & Outbox', icon: 'alert' },
+    { path: '/orgs', label: 'Tổ chức / Multi-Tenant', icon: 'building' }
   ]}
 ]
 
@@ -77,7 +118,7 @@ function Dashboard({ notify }) {
         <div className="kpi" onClick={() => nav('/reports')}>
           <div className="kpi-top"><span className="kpi-label">Phí BH thực thu tháng</span><div className="kpi-icon"><Icon name="barChart" /></div></div>
           <div className="kpi-val" style={{ color: 'var(--ok)' }}>{fmtMoney(d.premiumMonth)}</div>
-          <div className="kpi-sub">Xem Báo cáo Hoa hồng &amp; Loss Ratio →</div>
+          <div className="kpi-sub">Xem 8 Báo cáo BI &amp; Loss Ratio →</div>
         </div>
       </div>
 
@@ -96,6 +137,7 @@ function Dashboard({ notify }) {
         <div className="card-header" style={{ padding: '14px 18px', marginBottom: 0 }}>
           <h3 className="card-title">Hợp đồng bảo hiểm gần đây</h3>
           <div className="row">
+            <button type="button" className="btn ghost sm" onClick={() => nav('/quotes')}>Báo giá Đa hãng →</button>
             <button type="button" className="btn ghost sm" onClick={() => nav('/renewals')}>Hàng đợi Tái tục →</button>
             <button type="button" className="btn ghost sm" onClick={() => nav('/policies')}>Xem tất cả →</button>
           </div>
@@ -131,6 +173,7 @@ export default function App() {
   const [collapsed, setCollapsed] = useState(false)
   const [navQ, setNavQ] = useState('')
   const [cmdOpen, setCmdOpen] = useState(false)
+  const [xmlOpen, setXmlOpen] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [exportingPdf, setExportingPdf] = useState(false)
   const [topErr, setTopErr] = useState('')
@@ -194,11 +237,9 @@ export default function App() {
 
   const activeMod = useMemo(() => {
     for (const m of MODULES) {
-      if (m.defaultTo === loc.pathname) return m
+      if (m.defaultTo === loc.pathname || m.items.some(it => it.to === loc.pathname)) return m
     }
-    for (const m of MODULES) {
-      if (m.items.some(it => it.to === loc.pathname)) return m
-    }
+    if (loc.pathname.startsWith('/masters')) return MODULES.find(m => m.key === 'masters') || MODULES[0]
     return MODULES[0]
   }, [loc.pathname])
 
@@ -211,19 +252,12 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const commandItems = useMemo(() => [
-    { label: 'Bảng điều hành Bảo hiểm', group: 'Tổng quan', path: '/' },
-    { label: 'Danh sách Hợp đồng & Thu phí', group: 'Hợp đồng BH', path: '/policies' },
-    { label: 'Hàng đợi Tái tục (30/60N)', group: 'Tái tục', path: '/renewals' },
-    { label: 'Giám định & Chi trả Bồi thường 5 bước', group: 'Bồi thường', path: '/claims' },
-    { label: 'Công ty Bảo hiểm liên kết', group: 'Đối tác BH', path: '/insurers' },
-    { label: 'Báo cáo BI Hoa hồng TT67 & Loss Ratio', group: 'Báo cáo BI', path: '/reports' },
-    { label: 'Quản trị Tổ chức / Multi-Tenant', group: 'Tổ chức', path: '/orgs' }
-  ], [])
+  const commandItems = useMemo(() =>
+    SIDEBAR_GROUPS.flatMap(g => g.items.map(it => ({ ...it, group: g.group }))), [])
 
-  const activeItem = activeMod.items.find(it => it.to === loc.pathname) || activeMod.items[0]
-  const filteredItems = commandItems.filter(it => !navQ.trim() || it.label.toLowerCase().includes(navQ.trim().toLowerCase()))
+  const activeItem = commandItems.find(it => it.path === loc.pathname) || activeMod.items[0]
   const currentOrg = orgs.find(o => o.isCurrent) || orgs[0]
+  const qLower = navQ.trim().toLowerCase()
 
   return (
     <div className="vc-shell">
@@ -259,6 +293,9 @@ export default function App() {
           <button type="button" className="vc-top-btn" disabled={exportingPdf} onClick={handleExportPdf}>
             <Icon name="printer" size={14} /><span>{exportingPdf ? 'Đang tạo...' : 'In / Tải PDF'}</span>
           </button>
+          <button type="button" className="vc-top-btn" onClick={() => setXmlOpen(true)}>
+            <Icon name="fileCheck" size={14} /><span>XML TT78 / Hilo</span>
+          </button>
           <button type="button" className="vc-top-btn" onClick={() => setCmdOpen(true)}>
             <Icon name="search" size={14} /><span className="vc-kbd">Ctrl+K</span>
           </button>
@@ -268,16 +305,25 @@ export default function App() {
       <div className="vc-body">
         <aside className={`vc-sidebar ${collapsed ? 'collapsed' : ''}`}>
           <div className="vc-sidebar-head">
-            <span className="vc-sidebar-title">Nghiệp vụ Bảo hiểm</span>
+            <span className="vc-sidebar-title">Nghiệp vụ &amp; Master Data</span>
             <button type="button" className="vc-collapse-btn" onClick={() => setCollapsed(v => !v)}>⇄</button>
           </div>
-          <div className="vc-sidebar-search"><input placeholder="Lọc chức năng..." value={navQ} onChange={e => setNavQ(e.target.value)} /></div>
+          <div className="vc-sidebar-search"><input placeholder="Lọc chức năng / Master..." value={navQ} onChange={e => setNavQ(e.target.value)} /></div>
           <div className="vc-subnav">
-            {filteredItems.map(it => (
-              <NavLink key={it.path} to={it.path} end={it.path === '/'} className={({ isActive }) => `vc-sublink ${isActive ? 'active' : ''}`}>
-                <Icon name={MODULES.find(m => m.defaultTo === it.path)?.icon || 'shield'} size={15} /><span>{it.label}</span>
-              </NavLink>
-            ))}
+            {SIDEBAR_GROUPS.map(grp => {
+              const items = grp.items.filter(it => !qLower || it.label.toLowerCase().includes(qLower))
+              if (items.length === 0) return null
+              return (
+                <div key={grp.group} style={{ marginBottom: 8 }}>
+                  {!collapsed && <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)', padding: '6px 10px 3px' }}>{grp.group}</div>}
+                  {items.map(it => (
+                    <NavLink key={it.path} to={it.path} end={it.path === '/'} className={({ isActive }) => `vc-sublink ${isActive ? 'active' : ''}`}>
+                      <Icon name={it.icon} size={15} /><span>{it.label}</span>
+                    </NavLink>
+                  ))}
+                </div>
+              )
+            })}
           </div>
           <div className="vc-sidebar-foot">
             <span>{currentOrg ? currentOrg.name : 'Bảo hiểm Ô tô'}</span>
@@ -297,10 +343,14 @@ export default function App() {
             {topErr && <Flash msg={{ ok: false, text: topErr }} onClose={() => setTopErr('')} />}
             <Routes key={orgVersion}>
               <Route path="/" element={<Dashboard notify={notify} />} />
+              <Route path="/quotes" element={<QuotesPage notify={notify} />} />
               <Route path="/policies" element={<PoliciesPage notify={notify} />} />
+              <Route path="/endorsements" element={<EndorsementsPage notify={notify} />} />
               <Route path="/renewals" element={<RenewalsPage notify={notify} />} />
               <Route path="/claims" element={<ClaimsPage notify={notify} />} />
+              <Route path="/finance" element={<FinancePage notify={notify} />} />
               <Route path="/insurers" element={<InsurersPage notify={notify} />} />
+              <Route path="/masters/:resource" element={<MastersPage notify={notify} />} />
               <Route path="/reports" element={<ReportsPage notify={notify} />} />
               <Route path="/orgs" element={<OrgsPage notify={notify} onOrgSwitched={() => setOrgVersion(v => v + 1)} />} />
             </Routes>
@@ -308,6 +358,7 @@ export default function App() {
         </main>
       </div>
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} items={commandItems} onNavigate={(p) => nav(p)} />
+      {xmlOpen && <Tt78XmlModal receiptId={0} onClose={() => setXmlOpen(false)} notify={notify} />}
       <Toast toast={toast} onClose={() => setToast(null)} />
     </div>
   )

@@ -85,6 +85,8 @@ export function InsurersPage({ notify }) {
       <ExportToolbar
         title="Danh mục Công ty Bảo hiểm Liên kết"
         onNotify={notify}
+        onExcel={() => api.exportInsurersXlsx({ q })}
+        onPdf={() => api.exportInsurersPdf({ q })}
       >
         <input style={{ width: 220 }} placeholder="Tìm mã / tên / MST..." value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && load(1, pageSize)} />
         <button type="button" className="btn ghost sm" onClick={() => load(1, pageSize)}>Tìm</button>

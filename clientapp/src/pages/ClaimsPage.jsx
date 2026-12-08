@@ -233,6 +233,14 @@ export function ClaimDrawer({ claimId, notify, onClose, onChanged }) {
   const [lienReleased, setLienReleased] = useState(false)
   const [lienReleaseRef, setLienReleaseRef] = useState('')
 
+  // Wave 2-3 Subrogation & Repair Invoice
+  const [subStatus, setSubStatus] = useState('None')
+  const [subExpected, setSubExpected] = useState(0)
+  const [subRecovered, setSubRecovered] = useState(0)
+  const [penaltyAmt, setPenaltyAmt] = useState(0)
+  const [repairInvoiceNo, setRepairInvoiceNo] = useState('')
+  const [subNote, setSubNote] = useState('')
+
   const load = () => {
     api.claim(claimId).then(r => {
       const c = r.data
@@ -249,6 +257,12 @@ export function ClaimDrawer({ claimId, notify, onClose, onChanged }) {
       setRefNo(c.payoutRefNo || '')
       setPayeeType(c.payeeType || 'Garage')
       setPayeeName(c.payeeName || c.garageName || '')
+      setSubStatus(c.subrogationStatus || 'None')
+      setSubExpected(c.subrogationExpected || 0)
+      setSubRecovered(c.subrogationRecovered || 0)
+      setPenaltyAmt(c.penaltyDeductionAmount || 0)
+      setRepairInvoiceNo(c.repairInvoiceNo || '')
+      setSubNote(c.subrogationNote || '')
       if (c.estimateItems && c.estimateItems.length > 0) {
         setItems(c.estimateItems)
       } else {
@@ -310,7 +324,8 @@ export function ClaimDrawer({ claimId, notify, onClose, onChanged }) {
   return (
     <Drawer title={`Hồ sơ bồi thường ${claim.code}`} onClose={onClose}
       foot={<>
-        <button type="button" className="btn ghost sm" onClick={() => api.exportClaimAssessment(claim.id, claim.code).catch(e => setMsg({ ok: false, text: e.message }))}>In Biên bản giám định (.pdf)</button>
+        <button type="button" className="btn ghost sm" onClick={() => api.exportClaimGuarantee(claim.id, claim.code).catch(e => setMsg({ ok: false, text: e.message }))}>Thư Bảo lãnh (.pdf)</button>
+        <button type="button" className="btn ghost sm" onClick={() => api.exportClaimAssessment(claim.id, claim.code).catch(e => setMsg({ ok: false, text: e.message }))}>Biên bản Giám định (.pdf)</button>
         <button type="button" className="btn gray sm" onClick={onClose}>Đóng</button>
         {(claim.status === 0 || claim.status === 4 || claim.status === 5) && (
           <button type="button" className="btn danger sm" onClick={() => run(() => api.assessClaim(claim.id, { approve: false, assessedAmount: 0, note: approveNote || 'Không thuộc phạm vi bảo hiểm', by: approver }))}>Từ chối BT</button>
@@ -471,6 +486,28 @@ export function ClaimDrawer({ claimId, notify, onClose, onChanged }) {
           <span>Đã chi trả UNC <b>{claim.payoutRefNo}</b> cho <b>{claim.payeeName || claim.payeeType}</b> ngày {fmtDate(claim.paidAt)}.</span>
         </div>
       )}
+
+      <div className="section-h">Thế quyền bên thứ 3 (Subrogation) &amp; Hóa đơn GTGT Xưởng</div>
+      <div className="form-grid">
+        <div>
+          <label>Trạng thái thế quyền</label>
+          <select value={subStatus} onChange={e => setSubStatus(e.target.value)}>
+            <option value="None">Không phát sinh</option>
+            <option value="SubrogationPending">Đang đòi bên thứ 3</option>
+            <option value="SubrogationRecovered">Đã thu hồi thế quyền</option>
+          </select>
+        </div>
+        <div><label>Số tiền dự kiến đòi (₫)</label><input type="number" value={subExpected} onChange={e => setSubExpected(Number(e.target.value || 0))} /></div>
+        <div><label>Đã thu hồi được (₫)</label><input type="number" value={subRecovered} onChange={e => setSubRecovered(Number(e.target.value || 0))} /></div>
+        <div><label>Chế tài giảm trừ (₫)</label><input type="number" value={penaltyAmt} onChange={e => setPenaltyAmt(Number(e.target.value || 0))} /></div>
+        <div><label>Số Hóa đơn GTGT Gara</label><input value={repairInvoiceNo} onChange={e => setRepairInvoiceNo(e.target.value)} placeholder="HDGT-..." /></div>
+        <div><label>Ghi chú thế quyền</label><input value={subNote} onChange={e => setSubNote(e.target.value)} placeholder="Biên bản CSGT / Hãng đối tác..." /></div>
+      </div>
+      <div style={{ marginTop: 10 }}>
+        <button type="button" className="btn ghost sm" onClick={() => run(() => api.subrogationClaim(claim.id, { subrogationStatus: subStatus, subrogationExpected: Number(subExpected), subrogationRecovered: Number(subRecovered), penaltyDeductionAmount: Number(penaltyAmt), repairInvoiceNo, subrogationNote: subNote }))}>
+          Cập nhật Thế quyền &amp; Hóa đơn Xưởng
+        </button>
+      </div>
     </Drawer>
   )
 }

@@ -35,7 +35,11 @@ public sealed class MiniInsuranceWebFactory : WebApplicationFactory<Program>
     }
 }
 
-public sealed class ExportEndpointsTests : IClassFixture<MiniInsuranceWebFactory>
+[CollectionDefinition("MiniInsuranceWeb")]
+public sealed class MiniInsuranceWebCollection : ICollectionFixture<MiniInsuranceWebFactory> { }
+
+[Collection("MiniInsuranceWeb")]
+public sealed class ExportEndpointsTests
 {
     private readonly HttpClient _client;
 

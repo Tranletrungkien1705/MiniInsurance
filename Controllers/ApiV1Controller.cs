@@ -547,9 +547,9 @@ public class ApiV1Controller(
         p.UnderwrittenBy, p.UnderwrittenAt, p.UnderwritingNote, p.Note,
         p.ParentPolicyId, p.LienholderBank, p.IsCommercialUse, p.SeatCount, p.DeductibleAmount,
         p.NcbLevel, p.NcbDiscountPct, p.IncludesFloodClause, p.IncludesTheftClause, p.IncludesGenuineGarage,
-        p.ProductCategory, categoryText = Ui.Category(p.ProductCategory),
+        p.ProductCategory, categoryText = Ui.Category(p.ProductCategory), p.CertificateQrToken,
         p.CancelledAt, p.CancelReason, p.RefundAmount,
-        receipts = p.Receipts.OrderByDescending(r => r.PaidAt).Select(r => new { r.Id, r.Amount, r.Method, r.ReceiptType, r.ReferenceNo, r.PaidAt }),
+        receipts = p.Receipts.OrderByDescending(r => r.PaidAt).Select(r => new { r.Id, r.Amount, r.Method, r.ReceiptType, r.ReferenceNo, r.PaidAt, r.IsVoided, r.VoidedBy, r.VoidedAt, r.VoidReason, r.EinvoiceNo, r.EinvoiceLookupCode }),
         claims = p.Claims.OrderByDescending(c => c.CreatedAt).Select(ToClaimDto)
     };
 
@@ -569,6 +569,7 @@ public class ApiV1Controller(
         c.EstimatedTotalAmount, c.NetApprovedAmount, c.ApprovalLevel,
         c.ApprovedByL1, c.ApprovedAtL1, c.ApprovedByL2, c.ApprovedAtL2,
         c.PayeeType, c.PayeeName, c.LienholderReleased, c.LienholderReleaseRef,
+        c.PenaltyDeductionAmount, c.RepairInvoiceNo, c.SubrogationStatus, c.SubrogationExpected, c.SubrogationRecovered, c.SubrogationNote, c.SlaDueAt, c.ClosedAt,
         estimateItems = c.EstimateItems.Select(x => new
         {
             x.Id, x.ItemType, x.PartName, x.Quantity, x.ProposedAmount, x.ApprovedAmount, x.DepreciationPct, x.Note

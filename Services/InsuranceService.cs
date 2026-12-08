@@ -504,6 +504,8 @@ public class InsuranceService(AppDbContext db) : IInsuranceService
         if (p.DeductibleAmount <= 0) p.DeductibleAmount = 500_000m;
 
         p.Code = await NextCodeAsync("HDBH", DateTime.Now.ToString("yyMM"), 4);
+        if (string.IsNullOrWhiteSpace(p.CertificateQrToken))
+            p.CertificateQrToken = $"QR-{p.Code.Replace("-", "")}-67";
         p.Status = PolicyStatus.Quoted;
         p.UnderwritingStatus = UnderwritingStatus.Pending;
         db.Policies.Add(p);
@@ -933,6 +935,8 @@ public class InsuranceService(AppDbContext db) : IInsuranceService
             DeductibleApplied = p.DeductibleAmount > 0 ? p.DeductibleAmount : 500_000m,
             FaultRatioPct = 100m,
             ApprovalLevel = amount > L1ClaimApprovalLimit ? 2 : 1,
+            SubrogationStatus = "None",
+            SlaDueAt = DateTime.Now.AddDays(5),
             Status = ClaimStatus.FNOL_Filed,
             Code = await NextCodeAsync("BT", DateTime.Now.ToString("yyMM"), 3)
         };
@@ -1224,7 +1228,7 @@ public class InsuranceService(AppDbContext db) : IInsuranceService
             return Math.Round(net * (elapsed / (decimal)totalDays), 0);
         }
 
-        decimal CalcCollected(Policy p) => p.Receipts.Where(r => r.Amount > 0).Sum(r => r.Amount);
+        decimal CalcCollected(Policy p) => p.Receipts.Where(r => !r.IsVoided && r.Amount > 0).Sum(r => r.Amount);
         decimal CalcIncurred(IEnumerable<Claim> cs) => cs.Where(c => c.Status != ClaimStatus.Rejected).Sum(c => c.AssessedAmount ?? c.NetApprovedAmount ?? c.ClaimAmount);
         decimal CalcPaidClaims(IEnumerable<Claim> cs) => cs.Where(c => c.Status == ClaimStatus.Paid).Sum(c => c.AssessedAmount ?? c.NetApprovedAmount ?? c.ClaimAmount);
 

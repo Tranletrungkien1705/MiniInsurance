@@ -53,6 +53,8 @@ export function RenewalsPage({ notify }) {
         title="Hàng đợi Tái tục Hợp đồng (Renewal Queue 30/60N)"
         subtitle="Tự động tính ưu đãi / tăng phí NCB theo lịch sử bồi thường"
         onNotify={notify}
+        onExcel={() => api.exportRenewalsXlsx({ window: windowFilter, q })}
+        onPdf={() => api.exportRenewalsPdf({ window: windowFilter, q })}
       />
 
       <div className="card" style={{ padding: 0 }}>

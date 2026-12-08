@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { api, fmtDate, fmtDateInput, fmtMoney, STATUS, TYPES } from '../api'
 import { Icon, WorkflowStepper } from '../components/EnterprisePrimitives'
 import { Pagination } from '../components/Pagination'
+import { Tt78XmlModal } from '../components/Tt78XmlModal'
 import { Badge, ConfirmModal, Drawer, ExportToolbar, Flash, Modal } from '../components/UiShared'
 
 export function PoliciesPage({ notify }) {
@@ -196,6 +197,9 @@ export function PolicyDrawer({ id, notify, onClose, onChanged }) {
   const [claim, setClaim] = useState({ incidentDate: new Date().toISOString().slice(0, 10), description: '', claimAmount: '', garageName: '' })
   const [cancelPreview, setCancelPreview] = useState(null)
   const [cancelReason, setCancelReason] = useState('')
+  const [xmlReceiptId, setXmlReceiptId] = useState(null)
+  const [voidTarget, setVoidTarget] = useState(null)
+  const [voidReason, setVoidReason] = useState('')
 
   const load = () => api.policy(id).then(r => setP(r.data)).catch(e => notify?.(false, e.message))
   useEffect(() => { load() }, [id])
@@ -298,14 +302,26 @@ export function PolicyDrawer({ id, notify, onClose, onChanged }) {
           <div className="section-h">Biên nhận thu / hoàn phí ({p.receipts.length})</div>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Ngày</th><th>Loại</th><th>Hình thức</th><th className="right">Số tiền</th></tr></thead>
+              <thead><tr><th>Ngày</th><th>Loại</th><th>Hình thức</th><th className="right">Số tiền</th><th>Thao tác</th></tr></thead>
               <tbody>
                 {p.receipts.map((r, i) => (
-                  <tr key={i}>
+                  <tr key={r.id || i} style={r.isVoided ? { opacity: 0.55, textDecoration: 'line-through' } : undefined}>
                     <td>{fmtDate(r.paidAt)}</td>
-                    <td><Badge text={r.receiptType || 'Payment'} css={r.receiptType === 'DepositOnHold' ? 'warning' : r.receiptType === 'Refund' ? 'danger' : 'success'} /></td>
+                    <td>
+                      <Badge text={r.isVoided ? 'Đã Void' : (r.receiptType || 'Payment')} css={r.isVoided ? 'danger' : r.receiptType === 'DepositOnHold' ? 'warning' : r.receiptType === 'Refund' ? 'danger' : 'success'} />
+                    </td>
                     <td>{r.method}</td>
                     <td className="right tnum">{fmtMoney(r.amount)}</td>
+                    <td>
+                      <div className="row" style={{ gap: 4 }}>
+                        {!r.isVoided && r.amount > 0 && (
+                          <>
+                            <button type="button" className="btn ghost xs" onClick={() => setXmlReceiptId(r.id)}>XML TT78</button>
+                            <button type="button" className="btn danger xs" onClick={() => { setVoidReason(''); setVoidTarget(r) }}>Void</button>
+                          </>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -368,6 +384,20 @@ export function PolicyDrawer({ id, notify, onClose, onChanged }) {
           </div>
         </Modal>
       )}
+      {voidTarget && (
+        <Modal title={`Hủy / Đảo Biên nhận #${voidTarget.id}`} onClose={() => setVoidTarget(null)} top
+          foot={<>
+            <button type="button" className="btn gray sm" onClick={() => setVoidTarget(null)}>Đóng</button>
+            <button type="button" className="btn danger sm" onClick={async () => {
+              await act(() => api.voidReceipt(voidTarget.id, { by: 'Kế toán trưởng', reason: voidReason || 'Đảo bút toán thu phí nhập sai' }))
+              setVoidTarget(null)
+            }}>Xác nhận Void Biên nhận</button>
+          </>}>
+          <p style={{ marginTop: 0 }}>Biên nhận trị giá <b>{fmtMoney(voidTarget.amount)}</b> sẽ bị đảo (không xóa khỏi sổ kế toán) và tự động thu hồi bút toán hoa hồng liên quan nếu có.</p>
+          <div><label>Lý do hủy/đảo *</label><input value={voidReason} onChange={e => setVoidReason(e.target.value)} placeholder="VD: Nhập sai phương thức chuyển khoản..." /></div>
+        </Modal>
+      )}
+      {xmlReceiptId !== null && <Tt78XmlModal receiptId={xmlReceiptId} onClose={() => setXmlReceiptId(null)} notify={notify} />}
     </Drawer>
   )
 }

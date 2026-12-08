@@ -86,12 +86,22 @@ export const api = {
   registerOrg: (b) => reqRaw('/api/orgs/register', { method: 'POST', body: b }),
   updateOrg: (id, b) => req(`/orgs/${id}`, { method: 'PUT', body: b }),
   deleteOrg: (id) => req(`/orgs/${id}`, { method: 'DELETE' }),
+  exportOrgsXlsx: () => downloadBlob('/orgs/export.xlsx', 'ToChuc_ChiNhanh.xlsx'),
+  exportOrgsPdf: () => downloadBlob('/orgs/export.pdf', 'ToChuc_ChiNhanh.pdf'),
 
   // Insurers
   insurers: (params) => req(`/insurers${buildQs(params)}`),
   createInsurer: (b) => req('/insurers', { method: 'POST', body: b }),
   updateInsurer: (id, b) => req(`/insurers/${id}`, { method: 'PUT', body: b }),
   deleteInsurer: (id) => req(`/insurers/${id}`, { method: 'DELETE' }),
+  exportInsurersXlsx: (params) => downloadBlob(`/insurers/export.xlsx${buildQs(params)}`, 'DoiTacBaoHiem.xlsx'),
+  exportInsurersPdf: (params) => downloadBlob(`/insurers/export.pdf${buildQs(params)}`, 'DoiTacBaoHiem.pdf'),
+
+  // Quote Matrix & Vehicle Lookup & Verify Cert
+  quoteMatrix: (b) => req('/quotes/calculate', { method: 'POST', body: b }),
+  convertQuote: (b) => req('/quotes/convert', { method: 'POST', body: b }),
+  vehicleLookup: (plateOrVin) => req(`/vehicles/lookup${buildQs({ plateOrVin })}`),
+  verifyCert: (code, token) => reqRaw(`/api/public/verify-cert${buildQs({ code, token })}`),
 
   // Policies
   policies: (statusOrParams, q) => {
@@ -105,16 +115,25 @@ export const api = {
   deletePolicy: (id) => req(`/policies/${id}`, { method: 'DELETE' }),
   underwrite: (id, b) => req(`/policies/${id}/underwrite`, { method: 'POST', body: b }),
   receipt: (id, b) => req(`/policies/${id}/receipt`, { method: 'POST', body: b }),
+  voidReceipt: (rid, b) => req(`/receipts/${rid}/void`, { method: 'POST', body: b || {} }),
   cancelPreview: (id) => req(`/policies/${id}/cancel-preview`),
   cancel: (id, b) => req(`/policies/${id}/cancel`, { method: 'POST', body: b || {} }),
   sweepExpired: () => req('/policies/sweep-expired', { method: 'POST' }),
+
+  // Endorsements (SĐBS)
+  endorsements: (params) => req(`/endorsements${buildQs(params)}`),
+  createEndorsement: (policyId, b) => req(`/policies/${policyId}/endorsements`, { method: 'POST', body: b }),
+  approveEndorsement: (eid, b) => req(`/endorsements/${eid}/approve`, { method: 'POST', body: b }),
+  exportEndorsementPdf: (eid, code) => downloadBlob(`/export/endorsements/${eid}/appendix.pdf`, `PhuLucSDBS_${code || eid}.pdf`),
 
   // Renewals
   renewals: (params) => req(`/renewals${buildQs(params)}`),
   renewPolicy: (id, b) => req(`/policies/${id}/renew`, { method: 'POST', body: b || {} }),
   logRenewalContact: (id, b) => req(`/policies/${id}/renewal-contact`, { method: 'POST', body: b }),
+  exportRenewalsXlsx: (params) => downloadBlob(`/renewals/export.xlsx${buildQs(params)}`, 'HangDoiTaiTuc.xlsx'),
+  exportRenewalsPdf: (params) => downloadBlob(`/renewals/export.pdf${buildQs(params)}`, 'HangDoiTaiTuc.pdf'),
 
-  // Claims 5-stage state machine
+  // Claims 5-stage + Subrogation + Guarantee PDF
   claims: (statusOrParams, q) => {
     if (statusOrParams && typeof statusOrParams === 'object')
       return req(`/claims${buildQs(statusOrParams)}`)
@@ -129,9 +148,39 @@ export const api = {
   assessClaim: (cid, b) => req(`/claims/${cid}/assess`, { method: 'POST', body: b }),
   payoutClaim: (cid, b) => req(`/claims/${cid}/payout`, { method: 'POST', body: b || {} }),
   claimStatus: (cid, status) => req(`/claims/${cid}/status`, { method: 'POST', body: { status } }),
+  subrogationClaim: (cid, b) => req(`/claims/${cid}/subrogation`, { method: 'POST', body: b }),
+  exportClaimGuarantee: (id, code) => downloadBlob(`/export/claims/${id}/guarantee.pdf`, `BaoLanhSuaChua_${code || id}.pdf`),
 
-  // BI Reports & Exports
+  // Finance (Commissions & Bordereaux & TT78 XML)
+  commissions: (params) => req(`/commissions${buildQs(params)}`),
+  syncCommissions: () => req('/commissions/sync', { method: 'POST' }),
+  settleCommission: (id) => req(`/commissions/${id}/settle`, { method: 'POST' }),
+  exportCommissionsXlsx: (params) => downloadBlob(`/commissions/export.xlsx${buildQs(params)}`, 'SoCaiHoaHong_TT67.xlsx'),
+  exportCommissionsPdf: (params) => downloadBlob(`/commissions/export.pdf${buildQs(params)}`, 'SoCaiHoaHong_TT67.pdf'),
+
+  bordereaux: (params) => req(`/bordereaux${buildQs(params)}`),
+  generateBordereau: (b) => req('/bordereaux/generate', { method: 'POST', body: b }),
+  advanceBordereau: (id, b) => req(`/bordereaux/${id}/advance`, { method: 'POST', body: b }),
+  exportBordereauXlsx: (id, code) => downloadBlob(`/export/bordereaux/${id}.xlsx`, `${code || id}.xlsx`),
+  exportBordereauPdf: (id, code) => downloadBlob(`/export/bordereaux/${id}.pdf`, `${code || id}.pdf`),
+
+  tt78Xml: (receiptId = 0) => req(`/invoices/${receiptId}/tt78-xml`),
+  downloadTt78Xml: (receiptId = 0) => downloadBlob(`/invoices/${receiptId}/tt78-xml?download=true`, `TT78_${receiptId || 'latest'}.xml`),
+  pushHiloUat: (receiptId = 0) => req(`/invoices/${receiptId}/hilo-push`, { method: 'POST' }),
+
+  // 8 New Master Data endpoints + exports
+  masterList: (resource, params) => req(`/masters/${resource}${buildQs(params)}`),
+  masterCreate: (resource, b) => req(`/masters/${resource}`, { method: 'POST', body: b }),
+  masterUpdate: (resource, id, b) => req(`/masters/${resource}/${id}`, { method: 'PUT', body: b }),
+  masterDelete: (resource, id) => req(`/masters/${resource}/${id}`, { method: 'DELETE' }),
+  exportMasterXlsx: (resource) => downloadBlob(`/masters/${resource}/export.xlsx`, `Master_${resource}.xlsx`),
+  exportMasterPdf: (resource) => downloadBlob(`/masters/${resource}/export.pdf`, `Master_${resource}.pdf`),
+
+  // BI Reports (Legacy + 8 Enterprise BI Tabs) & General Exports
   commissionLossRatioReport: (params) => req(`/reports/commission-loss-ratio${buildQs(params)}`),
+  biReport: (key, params) => req(`/reports/bi/${key}${buildQs(params)}`),
+  exportBiXlsx: (key, params) => downloadBlob(`/export/bi/${key}.xlsx${buildQs(params)}`, `MiniInsurance_BI_${key}.xlsx`),
+  exportBiPdf: (key, params) => downloadBlob(`/export/bi/${key}.pdf${buildQs(params)}`, `MiniInsurance_BI_${key}.pdf`),
   exportWorkbook: () => downloadBlob('/export/insurance.xlsx', 'MiniInsurance.xlsx'),
   exportSummaryPdf: () => downloadBlob('/export/insurance.pdf', 'MiniInsurance_BaoCao.pdf'),
   exportPolicyCertificate: (id, code) => downloadBlob(`/export/policies/${id}/certificate.pdf`, `GiayChungNhan_${code || id}.pdf`),

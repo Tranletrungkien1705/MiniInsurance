@@ -96,6 +96,8 @@ export function OrgsPage({ notify, onOrgSwitched }) {
         title="Danh sách Tổ chức &amp; Chuyển đổi Tenant (X-Api-Key / Cookie)"
         subtitle="Mỗi tổ chức có dữ liệu Hợp đồng, Bồi thường & Đối tác độc lập"
         onNotify={notify}
+        onExcel={() => api.exportOrgsXlsx()}
+        onPdf={() => api.exportOrgsPdf()}
       >
         <input style={{ width: 220 }} placeholder="Tìm tên / mã / ApiKey..." value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && load(1, pageSize)} />
         <button type="button" className="btn ghost sm" onClick={() => load(1, pageSize)}>Tìm</button>
