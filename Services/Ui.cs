@@ -11,6 +11,12 @@ public static class Ui
         InsuranceType.PassengerAccident => "Tai nạn người ngồi",
         _ => t.ToString()
     };
+
+    public static string Category(string? category) =>
+        string.Equals(category, "MarineCargo", StringComparison.OrdinalIgnoreCase)
+            ? "Hàng hóa XNK (CIF)"
+            : "Xe cơ giới (Motor)";
+
     public static (string text, string css) Status(PolicyStatus s) => s switch
     {
         PolicyStatus.Quoted => ("Chờ đóng phí", "secondary"),
@@ -19,10 +25,13 @@ public static class Ui
         PolicyStatus.Cancelled => ("Đã hủy", "dark"),
         _ => (s.ToString(), "secondary")
     };
+
     public static (string text, string css) Claim(ClaimStatus s) => s switch
     {
-        ClaimStatus.Filed => ("Đã khai báo", "info"),
-        ClaimStatus.Approved => ("Đã duyệt", "primary"),
+        ClaimStatus.FNOL_Filed => ("Tiếp nhận FNOL", "info"),
+        ClaimStatus.LossSurvey => ("Giám định hiện trường", "warning"),
+        ClaimStatus.GarageEstimate => ("Báo giá Gara", "primary"),
+        ClaimStatus.Approved => ("Đã duyệt BT", "primary"),
         ClaimStatus.Rejected => ("Từ chối", "danger"),
         ClaimStatus.Paid => ("Đã chi trả", "success"),
         _ => (s.ToString(), "secondary")

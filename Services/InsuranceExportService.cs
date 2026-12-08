@@ -12,6 +12,8 @@ public interface IInsuranceExportService
     byte[] BuildInsuranceSummaryPdf(IReadOnlyList<Policy> policies, IReadOnlyList<Claim> claims, IReadOnlyList<Insurer> insurers);
     byte[] BuildPolicyCertificatePdf(Policy policy);
     byte[] BuildClaimAssessmentPdf(Claim claim);
+    byte[] BuildCommissionLossRatioWorkbook(CommissionLossRatioReportDto report);
+    byte[] BuildCommissionLossRatioPdf(CommissionLossRatioReportDto report);
 }
 
 public sealed class InsuranceExportService : IInsuranceExportService
@@ -46,12 +48,12 @@ public sealed class InsuranceExportService : IInsuranceExportService
         var ws = wb.Worksheets.Add("HopDongBaoHiem_Policies");
         string[] headers =
         {
-            "Mã HĐ", "Khách hàng", "SĐT", "Biển số xe", "Mẫu xe", "Năm SX",
+            "Mã HĐ", "Phân loại", "Khách hàng", "SĐT", "Biển số xe", "Mẫu xe", "Năm SX",
             "Công ty bảo hiểm", "Loại hình bảo hiểm", "Số tiền bảo hiểm (VNĐ)",
             "Phí bảo hiểm (VNĐ)", "Đã thanh toán (VNĐ)", "Còn lại (VNĐ)",
-            "Hiệu lực từ", "Hiệu lực đến", "Thẩm định", "Trạng thái", "Ghi chú"
+            "Hiệu lực từ", "Hiệu lực đến", "Ngân hàng thụ hưởng", "Thẩm định", "Trạng thái", "Ghi chú"
         };
-        double[] widths = { 18, 26, 14, 16, 28, 9, 26, 20, 22, 20, 20, 18, 14, 14, 16, 15, 38 };
+        double[] widths = { 18, 18, 26, 14, 16, 28, 9, 26, 20, 22, 20, 20, 18, 14, 14, 22, 16, 15, 38 };
 
         ApplyHeaderRow(ws, headers, widths);
 
@@ -59,32 +61,34 @@ public sealed class InsuranceExportService : IInsuranceExportService
         {
             var r = i + 2;
             var p = policies[i];
-            var remaining = Math.Max(0m, p.Premium - p.Paid);
+            var remaining = p.Status == PolicyStatus.Cancelled ? 0m : Math.Max(0m, p.Premium - p.Paid);
 
             ws.Cell(r, 1).Value = p.Code;
-            ws.Cell(r, 2).Value = p.CustomerName;
-            ws.Cell(r, 3).Value = p.CustomerPhone ?? "";
-            ws.Cell(r, 4).Value = p.VehiclePlate;
-            ws.Cell(r, 5).Value = p.VehicleModel ?? "";
-            ws.Cell(r, 6).Value = p.VehicleYear;
-            ws.Cell(r, 7).Value = p.Insurer?.Name ?? "";
-            ws.Cell(r, 8).Value = Ui.Type(p.Type);
-            ws.Cell(r, 9).Value = p.SumInsured;
-            ws.Cell(r, 10).Value = p.Premium;
-            ws.Cell(r, 11).Value = p.Paid;
-            ws.Cell(r, 12).Value = remaining;
-            ws.Cell(r, 13).Value = p.StartDate;
-            ws.Cell(r, 14).Value = p.EndDate;
-            ws.Cell(r, 15).Value = UnderwritingText(p.UnderwritingStatus);
-            ws.Cell(r, 16).Value = Ui.Status(p.Status).text;
-            ws.Cell(r, 17).Value = p.Note ?? "";
+            ws.Cell(r, 2).Value = Ui.Category(p.ProductCategory);
+            ws.Cell(r, 3).Value = p.CustomerName;
+            ws.Cell(r, 4).Value = p.CustomerPhone ?? "";
+            ws.Cell(r, 5).Value = p.VehiclePlate;
+            ws.Cell(r, 6).Value = p.VehicleModel ?? "";
+            ws.Cell(r, 7).Value = p.VehicleYear;
+            ws.Cell(r, 8).Value = p.Insurer?.Name ?? "";
+            ws.Cell(r, 9).Value = Ui.Type(p.Type);
+            ws.Cell(r, 10).Value = p.SumInsured;
+            ws.Cell(r, 11).Value = p.Premium;
+            ws.Cell(r, 12).Value = p.Paid;
+            ws.Cell(r, 13).Value = remaining;
+            ws.Cell(r, 14).Value = p.StartDate;
+            ws.Cell(r, 15).Value = p.EndDate;
+            ws.Cell(r, 16).Value = p.LienholderBank ?? "";
+            ws.Cell(r, 17).Value = UnderwritingText(p.UnderwritingStatus);
+            ws.Cell(r, 18).Value = Ui.Status(p.Status).text;
+            ws.Cell(r, 19).Value = p.Note ?? "";
 
-            for (var c = 9; c <= 12; c++)
+            for (var c = 10; c <= 13; c++)
                 ws.Cell(r, c).Style.NumberFormat.Format = "#,##0";
 
-            ws.Cell(r, 13).Style.DateFormat.Format = "dd/MM/yyyy";
             ws.Cell(r, 14).Style.DateFormat.Format = "dd/MM/yyyy";
-            ws.Cell(r, 6).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+            ws.Cell(r, 15).Style.DateFormat.Format = "dd/MM/yyyy";
+            ws.Cell(r, 7).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
             StyleDataRow(ws, r, headers.Length, i % 2 == 1);
         }
     }
@@ -95,11 +99,11 @@ public sealed class InsuranceExportService : IInsuranceExportService
         string[] headers =
         {
             "Mã hồ sơ", "Mã HĐ", "Khách hàng", "Biển số xe", "Công ty bảo hiểm",
-            "Ngày sự cố", "Mô tả tổn thất", "Tiền yêu cầu (VNĐ)", "Duyệt giám định (VNĐ)",
-            "Giám định viên", "Ngày giám định", "Ghi chú giám định",
+            "Ngày sự cố", "Mô tả tổn thất", "Gara sửa chữa", "Tiền yêu cầu (VNĐ)", "Duyệt ròng (VNĐ)",
+            "Giám định viên", "Cấp duyệt", "Ghi chú giám định",
             "Trạng thái", "Số UNC chi trả", "Ngày chi trả"
         };
-        double[] widths = { 16, 18, 24, 16, 24, 14, 36, 20, 20, 22, 16, 32, 16, 18, 16 };
+        double[] widths = { 16, 18, 24, 16, 24, 14, 34, 22, 20, 20, 20, 12, 30, 18, 18, 16 };
 
         ApplyHeaderRow(ws, headers, widths);
 
@@ -115,41 +119,36 @@ public sealed class InsuranceExportService : IInsuranceExportService
             ws.Cell(r, 5).Value = c.Policy?.Insurer?.Name ?? "";
             ws.Cell(r, 6).Value = c.IncidentDate;
             ws.Cell(r, 7).Value = c.Description;
-            ws.Cell(r, 8).Value = c.ClaimAmount;
-            if (c.AssessedAmount.HasValue)
+            ws.Cell(r, 8).Value = c.GarageName ?? "";
+            ws.Cell(r, 9).Value = c.ClaimAmount;
+            var approvedVal = c.NetApprovedAmount ?? c.AssessedAmount;
+            if (approvedVal.HasValue)
             {
-                ws.Cell(r, 9).Value = c.AssessedAmount.Value;
-                ws.Cell(r, 9).Style.NumberFormat.Format = "#,##0";
+                ws.Cell(r, 10).Value = approvedVal.Value;
+                ws.Cell(r, 10).Style.NumberFormat.Format = "#,##0";
             }
             else
             {
-                ws.Cell(r, 9).Value = "";
+                ws.Cell(r, 10).Value = "";
             }
-            ws.Cell(r, 10).Value = c.AssessedBy ?? "";
-            if (c.AssessedAt.HasValue)
-            {
-                ws.Cell(r, 11).Value = c.AssessedAt.Value;
-                ws.Cell(r, 11).Style.DateFormat.Format = "dd/MM/yyyy";
-            }
-            else
-            {
-                ws.Cell(r, 11).Value = "";
-            }
-            ws.Cell(r, 12).Value = c.AssessmentNote ?? "";
-            ws.Cell(r, 13).Value = Ui.Claim(c.Status).text;
-            ws.Cell(r, 14).Value = c.PayoutRefNo ?? "";
+            ws.Cell(r, 11).Value = c.AssessedBy ?? c.SurveyorName ?? "";
+            ws.Cell(r, 12).Value = $"L{c.ApprovalLevel}";
+            ws.Cell(r, 13).Value = c.AssessmentNote ?? c.SurveyNote ?? "";
+            ws.Cell(r, 14).Value = Ui.Claim(c.Status).text;
+            ws.Cell(r, 15).Value = c.PayoutRefNo ?? "";
             if (c.PaidAt.HasValue)
             {
-                ws.Cell(r, 15).Value = c.PaidAt.Value;
-                ws.Cell(r, 15).Style.DateFormat.Format = "dd/MM/yyyy";
+                ws.Cell(r, 16).Value = c.PaidAt.Value;
+                ws.Cell(r, 16).Style.DateFormat.Format = "dd/MM/yyyy";
             }
             else
             {
-                ws.Cell(r, 15).Value = "";
+                ws.Cell(r, 16).Value = "";
             }
 
             ws.Cell(r, 6).Style.DateFormat.Format = "dd/MM/yyyy";
-            ws.Cell(r, 8).Style.NumberFormat.Format = "#,##0";
+            ws.Cell(r, 9).Style.NumberFormat.Format = "#,##0";
+            ws.Cell(r, 12).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
             StyleDataRow(ws, r, headers.Length, i % 2 == 1);
         }
     }
@@ -157,8 +156,8 @@ public sealed class InsuranceExportService : IInsuranceExportService
     private static void BuildInsurersSheet(XLWorkbook wb, IReadOnlyList<Insurer> insurers, IReadOnlyList<Policy> policies)
     {
         var ws = wb.Worksheets.Add("HangBaoHiem_Insurers");
-        string[] headers = { "ID", "Mã hãng", "Tên công ty bảo hiểm", "Hotline cứu hộ", "Số lượng hợp đồng", "Tổng phí BH (VNĐ)" };
-        double[] widths = { 10, 14, 34, 18, 20, 22 };
+        string[] headers = { "ID", "Mã hãng", "Tên công ty bảo hiểm", "Mã số thuế", "Hotline cứu hộ", "Hotline bồi thường", "Hoa hồng (%)", "Mặc định", "Hoạt động", "Số lượng HĐ", "Tổng phí BH (VNĐ)" };
+        double[] widths = { 8, 12, 32, 16, 16, 18, 14, 12, 12, 14, 22 };
 
         ApplyHeaderRow(ws, headers, widths);
 
@@ -175,15 +174,270 @@ public sealed class InsuranceExportService : IInsuranceExportService
             ws.Cell(r, 1).Value = ins.Id;
             ws.Cell(r, 2).Value = ins.Code;
             ws.Cell(r, 3).Value = ins.Name;
-            ws.Cell(r, 4).Value = ins.Hotline ?? "";
-            ws.Cell(r, 5).Value = stat.Count;
-            ws.Cell(r, 6).Value = stat.TotalPremium;
+            ws.Cell(r, 4).Value = ins.TaxCode ?? "";
+            ws.Cell(r, 5).Value = ins.Hotline ?? "";
+            ws.Cell(r, 6).Value = ins.ClaimsHotline ?? "";
+            ws.Cell(r, 7).Value = ins.CommissionRatePct / 100m;
+            ws.Cell(r, 8).Value = ins.IsDefault ? "Có" : "Không";
+            ws.Cell(r, 9).Value = ins.IsActive ? "Hoạt động" : "Tạm ngưng";
+            ws.Cell(r, 10).Value = stat.Count;
+            ws.Cell(r, 11).Value = stat.TotalPremium;
 
             ws.Cell(r, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-            ws.Cell(r, 5).Style.NumberFormat.Format = "#,##0";
-            ws.Cell(r, 6).Style.NumberFormat.Format = "#,##0";
+            ws.Cell(r, 7).Style.NumberFormat.Format = "0.0%";
+            ws.Cell(r, 10).Style.NumberFormat.Format = "#,##0";
+            ws.Cell(r, 11).Style.NumberFormat.Format = "#,##0";
             StyleDataRow(ws, r, headers.Length, i % 2 == 1);
         }
+    }
+
+    public byte[] BuildCommissionLossRatioWorkbook(CommissionLossRatioReportDto report)
+    {
+        using var wb = new XLWorkbook();
+
+        // Sheet 1: KPI Tổng hợp BI
+        var wsKpi = wb.Worksheets.Add("TongQuan_BI_Summary");
+        ApplyHeaderRow(wsKpi, ["Chỉ tiêu Quản trị BI & Tuân thủ TT67/2023", "Giá trị", "Ghi chú chuẩn mực"], [42, 24, 48]);
+        var kpis = new (string Label, string Val, string Note)[]
+        {
+            ("Tổng số Hợp đồng", report.TotalPolicies.ToString("N0"), $"Đang hiệu lực: {report.ActivePolicies}"),
+            ("Phí gộp cấp đơn (GWP)", FmtMoney(report.Gwp), "Tổng phí các hợp đồng đã kích hoạt/hết hạn"),
+            ("Phí thực thu (Collected)", FmtMoney(report.CollectedPremium), $"Hoàn phí hủy đơn: {FmtMoney(report.RefundedAmount)}"),
+            ("Phí thực hưởng theo thời gian (Earned Premium)", FmtMoney(report.EarnedPremium), "Phân bổ pro-rata theo số ngày đã trôi qua"),
+            ("Tổng bồi thường phát sinh (Incurred Claims)", FmtMoney(report.IncurredClaims), $"Đã chi trả UNC: {FmtMoney(report.PaidClaims)}"),
+            ("Tỷ lệ Bồi thường danh mục (Loss Ratio %)", $"{report.PortfolioLossRatioPct:0.0}%", report.PortfolioLossRatioPct > 65m ? "CẢNH BÁO ĐỎ (> 65%)" : "Ngưỡng an toàn <= 65%"),
+            ("Hoa hồng môi giới gộp (Gross Commission)", FmtMoney(report.GrossCommission), $"Trần luật TT67/2023: <= {report.Tt67CapMaxPct:0}%"),
+            ("Chi hoa hồng Đại lý/TVV (40%)", FmtMoney(report.AgentShareCommission), "Tỷ lệ phân bổ mạng lưới"),
+            ("Biên lợi nhuận Môi giới ròng (Net Margin)", FmtMoney(report.NetBrokerageMargin), "Gross Commission - Agent Share"),
+            ("Tỷ lệ Giữ chân Tái tục (Renewal Retention)", $"{report.RenewalRetentionPct:0.0}%", "Số HĐ đã tái tục nối tiếp / pool đến hạn"),
+            ("Tỷ lệ Bồi thường đúng SLA (<= 5 ngày)", $"{report.ClaimsSlaOnTimePct:0.0}%", $"Thời gian xử lý bình quân: {report.AvgSettlementDays:0.0} ngày")
+        };
+        for (var i = 0; i < kpis.Length; i++)
+        {
+            var r = i + 2;
+            wsKpi.Cell(r, 1).Value = kpis[i].Label;
+            wsKpi.Cell(r, 2).Value = kpis[i].Val;
+            wsKpi.Cell(r, 3).Value = kpis[i].Note;
+            wsKpi.Cell(r, 2).Style.Font.Bold = true;
+            StyleDataRow(wsKpi, r, 3, i % 2 == 1);
+        }
+
+        // Sheet 2: Hoa hồng & Loss Ratio theo Hãng BH
+        var wsIns = wb.Worksheets.Add("HoaHong_LossRatio_HangBH");
+        string[] insHeaders =
+        {
+            "Mã hãng", "Công ty bảo hiểm", "Số HĐ", "Hiệu lực",
+            "GWP (VNĐ)", "Thực thu (VNĐ)", "Earned Premium (VNĐ)",
+            "Số vụ BT", "Incurred Claims (VNĐ)", "Loss Ratio (%)", "Cảnh báo >65%",
+            "Hoa hồng (%)", "Chuẩn TT67", "Hoa hồng Gộp (VNĐ)", "Chi TVV (VNĐ)", "Biên ròng (VNĐ)"
+        };
+        double[] insWidths = { 10, 28, 10, 10, 18, 18, 20, 10, 20, 14, 16, 14, 16, 18, 18, 18 };
+        ApplyHeaderRow(wsIns, insHeaders, insWidths);
+
+        for (var i = 0; i < report.ByInsurer.Count; i++)
+        {
+            var r = i + 2;
+            var row = report.ByInsurer[i];
+            wsIns.Cell(r, 1).Value = row.Code;
+            wsIns.Cell(r, 2).Value = row.Name;
+            wsIns.Cell(r, 3).Value = row.PolicyCount;
+            wsIns.Cell(r, 4).Value = row.ActiveCount;
+            wsIns.Cell(r, 5).Value = row.Gwp;
+            wsIns.Cell(r, 6).Value = row.CollectedPremium;
+            wsIns.Cell(r, 7).Value = row.EarnedPremium;
+            wsIns.Cell(r, 8).Value = row.ClaimCount;
+            wsIns.Cell(r, 9).Value = row.IncurredClaims;
+            wsIns.Cell(r, 10).Value = row.LossRatioPct / 100m;
+            wsIns.Cell(r, 11).Value = row.HighLossAlert ? "VƯỢT NGƯỠNG >65%" : "An toàn";
+            wsIns.Cell(r, 12).Value = row.CommissionRatePct / 100m;
+            wsIns.Cell(r, 13).Value = row.Tt67Compliant ? "Đạt TT67" : "Vượt trần";
+            wsIns.Cell(r, 14).Value = row.GrossCommission;
+            wsIns.Cell(r, 15).Value = row.AgentShareCommission;
+            wsIns.Cell(r, 16).Value = row.NetBrokerageMargin;
+
+            foreach (var c in new[] { 3, 4, 5, 6, 7, 8, 9, 14, 15, 16 })
+                wsIns.Cell(r, c).Style.NumberFormat.Format = "#,##0";
+            wsIns.Cell(r, 10).Style.NumberFormat.Format = "0.0%";
+            wsIns.Cell(r, 12).Style.NumberFormat.Format = "0.0%";
+            StyleDataRow(wsIns, r, insHeaders.Length, i % 2 == 1);
+            if (row.HighLossAlert)
+            {
+                wsIns.Cell(r, 10).Style.Font.FontColor = XLColor.FromHtml("#DC2626");
+                wsIns.Cell(r, 10).Style.Font.Bold = true;
+                wsIns.Cell(r, 11).Style.Fill.BackgroundColor = XLColor.FromHtml("#FEE2E2");
+                wsIns.Cell(r, 11).Style.Font.FontColor = XLColor.FromHtml("#991B1B");
+                wsIns.Cell(r, 11).Style.Font.Bold = true;
+            }
+        }
+
+        // Sheet 3: Theo Loại hình & Cảnh báo Hợp đồng rủi ro cao
+        var wsType = wb.Worksheets.Add("LoaiHinh_CanhBaoRuiRo");
+        ApplyHeaderRow(wsType, ["Loại hình bảo hiểm", "Số HĐ", "GWP (VNĐ)", "Earned Premium (VNĐ)", "Incurred Claims (VNĐ)", "Loss Ratio (%)"], [26, 10, 20, 20, 20, 16]);
+        for (var i = 0; i < report.ByType.Count; i++)
+        {
+            var r = i + 2;
+            var t = report.ByType[i];
+            wsType.Cell(r, 1).Value = t.TypeText;
+            wsType.Cell(r, 2).Value = t.PolicyCount;
+            wsType.Cell(r, 3).Value = t.Gwp;
+            wsType.Cell(r, 4).Value = t.EarnedPremium;
+            wsType.Cell(r, 5).Value = t.IncurredClaims;
+            wsType.Cell(r, 6).Value = t.LossRatioPct / 100m;
+            foreach (var c in new[] { 2, 3, 4, 5 }) wsType.Cell(r, c).Style.NumberFormat.Format = "#,##0";
+            wsType.Cell(r, 6).Style.NumberFormat.Format = "0.0%";
+            StyleDataRow(wsType, r, 6, i % 2 == 1);
+        }
+
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return ms.ToArray();
+    }
+
+    public byte[] BuildCommissionLossRatioPdf(CommissionLossRatioReportDto report)
+    {
+        return Document.Create(container =>
+        {
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4.Landscape());
+                page.MarginHorizontal(24);
+                page.MarginVertical(20);
+                page.PageColor(Colors.White);
+                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(9f).FontColor(SlateDarkHex));
+
+                page.Header().Column(col =>
+                {
+                    col.Item().Background(TealHex).Padding(12).Row(row =>
+                    {
+                        row.RelativeItem(3).Column(left =>
+                        {
+                            left.Item().Text("BÁO CÁO BI HOA HỒNG MÔI GIỚI (TT67/2023) & TỶ LỆ BỒI THƯỜNG (LOSS RATIO)").FontSize(13f).Bold().FontColor(Colors.White);
+                            left.Item().PaddingTop(2).Text($"MiniInsurance • Tổng HĐ: {report.TotalPolicies} (Hiệu lực: {report.ActivePolicies}) • Cảnh báo đỏ >65%: {report.HighLossAlertCount} hãng").FontSize(9f).FontColor("#CCFBF1");
+                        });
+                        row.RelativeItem(2).AlignRight().Column(right =>
+                        {
+                            right.Item().AlignRight().Text($"Loss Ratio danh mục: {report.PortfolioLossRatioPct:0.0}%").FontSize(11f).Bold().FontColor(report.PortfolioLossRatioPct > 65m ? "#FECACA" : Colors.White);
+                            right.Item().AlignRight().PaddingTop(2).Text($"Biên môi giới ròng: {FmtMoney(report.NetBrokerageMargin)}").FontSize(9f).SemiBold().FontColor("#FEF3C7");
+                        });
+                    });
+                });
+
+                page.Content().PaddingVertical(10).Column(col =>
+                {
+                    col.Spacing(9);
+
+                    col.Item().Background(TealSoftHex).Border(0.75f).BorderColor("#99F6E4").Padding(9).Row(r =>
+                    {
+                        void KpiBox(string label, string val, string colorHex = SlateDarkHex)
+                        {
+                            r.RelativeItem().Column(c =>
+                            {
+                                c.Item().Text(label).FontSize(8f).FontColor(SlateMutedHex);
+                                c.Item().Text(val).FontSize(10.5f).Bold().FontColor(colorHex);
+                            });
+                        }
+                        KpiBox("Phí gộp (GWP)", FmtMoney(report.Gwp));
+                        KpiBox("Earned Premium", FmtMoney(report.EarnedPremium), TealHex);
+                        KpiBox("Incurred Claims", FmtMoney(report.IncurredClaims), "#D97706");
+                        KpiBox("Hoa hồng gộp", FmtMoney(report.GrossCommission), "#059669");
+                        KpiBox("Giữ chân tái tục", $"{report.RenewalRetentionPct:0.0}%");
+                        KpiBox("Claims SLA (<=5N)", $"{report.ClaimsSlaOnTimePct:0.0}%");
+                    });
+
+                    col.Item().Text("1. PHÂN TÍCH HOA HỒNG & LOSS RATIO THEO ĐỐI TÁC BẢO HIỂM").FontSize(10f).Bold().FontColor(TealHex);
+                    col.Item().Border(0.75f).BorderColor(SlateBorderHex).Table(t =>
+                    {
+                        t.ColumnsDefinition(c =>
+                        {
+                            c.RelativeColumn(0.7f);
+                            c.RelativeColumn(1.8f);
+                            c.RelativeColumn(0.7f);
+                            c.RelativeColumn(1.2f);
+                            c.RelativeColumn(1.2f);
+                            c.RelativeColumn(1.2f);
+                            c.RelativeColumn(0.9f);
+                            c.RelativeColumn(0.8f);
+                            c.RelativeColumn(1.2f);
+                        });
+                        t.Header(h =>
+                        {
+                            AddTableHeaderCell(h.Cell(), "Mã");
+                            AddTableHeaderCell(h.Cell(), "Hãng bảo hiểm");
+                            AddTableHeaderCell(h.Cell(), "HĐ", center: true);
+                            AddTableHeaderCell(h.Cell(), "GWP", right: true);
+                            AddTableHeaderCell(h.Cell(), "Earned Prem.", right: true);
+                            AddTableHeaderCell(h.Cell(), "Incurred Claims", right: true);
+                            AddTableHeaderCell(h.Cell(), "Loss Ratio", right: true);
+                            AddTableHeaderCell(h.Cell(), "HH %", right: true);
+                            AddTableHeaderCell(h.Cell(), "Biên ròng", right: true);
+                        });
+
+                        for (var i = 0; i < report.ByInsurer.Count; i++)
+                        {
+                            var b = report.ByInsurer[i];
+                            var bg = b.HighLossAlert ? "#FEF2F2" : (i % 2 == 1 ? "#F8FAFC" : "#FFFFFF");
+                            AddTableDataCell(t.Cell(), b.Code, bg, bold: true);
+                            AddTableDataCell(t.Cell(), b.Name, bg);
+                            AddTableDataCell(t.Cell(), b.PolicyCount.ToString(), bg, center: true);
+                            AddTableDataCell(t.Cell(), FmtMoney(b.Gwp), bg, right: true);
+                            AddTableDataCell(t.Cell(), FmtMoney(b.EarnedPremium), bg, right: true);
+                            AddTableDataCell(t.Cell(), FmtMoney(b.IncurredClaims), bg, right: true);
+                            AddTableDataCell(t.Cell(), $"{b.LossRatioPct:0.0}%{(b.HighLossAlert ? " (!)" : "")}", bg, right: true, bold: b.HighLossAlert);
+                            AddTableDataCell(t.Cell(), $"{b.CommissionRatePct:0.0}%", bg, right: true);
+                            AddTableDataCell(t.Cell(), FmtMoney(b.NetBrokerageMargin), bg, right: true, bold: true);
+                        }
+                    });
+
+                    if (report.HighRiskAlerts.Count > 0)
+                    {
+                        col.Item().Text($"2. CẢNH BÁO HỢP ĐỒNG CÓ TỶ LỆ BỒI THƯỜNG CAO (> 65%) — {report.HighRiskAlerts.Count} HỢP ĐỒNG").FontSize(10f).Bold().FontColor("#DC2626");
+                        col.Item().Border(0.75f).BorderColor(SlateBorderHex).Table(t =>
+                        {
+                            t.ColumnsDefinition(c =>
+                            {
+                                c.RelativeColumn(1.1f);
+                                c.RelativeColumn(1.6f);
+                                c.RelativeColumn(1f);
+                                c.RelativeColumn(1.2f);
+                                c.RelativeColumn(1.2f);
+                                c.RelativeColumn(0.9f);
+                            });
+                            t.Header(h =>
+                            {
+                                AddTableHeaderCell(h.Cell(), "Số HĐ");
+                                AddTableHeaderCell(h.Cell(), "Khách hàng");
+                                AddTableHeaderCell(h.Cell(), "Biển số");
+                                AddTableHeaderCell(h.Cell(), "Phí thu", right: true);
+                                AddTableHeaderCell(h.Cell(), "Bồi thường", right: true);
+                                AddTableHeaderCell(h.Cell(), "Loss Ratio", right: true);
+                            });
+                            foreach (var a in report.HighRiskAlerts.Take(8))
+                            {
+                                AddTableDataCell(t.Cell(), a.Code, "#FEF2F2", bold: true);
+                                AddTableDataCell(t.Cell(), a.CustomerName, "#FEF2F2");
+                                AddTableDataCell(t.Cell(), a.VehiclePlate, "#FEF2F2");
+                                AddTableDataCell(t.Cell(), FmtMoney(a.Premium), "#FEF2F2", right: true);
+                                AddTableDataCell(t.Cell(), FmtMoney(a.ClaimAmount), "#FEF2F2", right: true);
+                                AddTableDataCell(t.Cell(), $"{a.LossRatioPct:0.0}%", "#FEF2F2", right: true, bold: true);
+                            }
+                        });
+                    }
+                });
+
+                page.Footer().BorderTop(0.5f).BorderColor(SlateBorderHex).PaddingTop(5).Row(f =>
+                {
+                    f.RelativeItem().Text($"MiniInsurance BI • Tuân thủ TT67/2023/TT-BTC • Xuất lúc {DateTime.Now:dd/MM/yyyy HH:mm}").FontSize(8).FontColor(SlateMutedHex);
+                    f.RelativeItem().AlignRight().Text(t =>
+                    {
+                        t.DefaultTextStyle(s => s.FontSize(8).FontColor(SlateMutedHex));
+                        t.Span("Trang ");
+                        t.CurrentPageNumber();
+                        t.Span(" / ");
+                        t.TotalPages();
+                    });
+                });
+            });
+        }).GeneratePdf();
     }
 
     private static void ApplyHeaderRow(IXLWorksheet ws, string[] headers, double[] widths)
@@ -231,7 +485,7 @@ public sealed class InsuranceExportService : IInsuranceExportService
     public byte[] BuildPolicyCertificatePdf(Policy policy)
     {
         var receipts = policy.Receipts.OrderBy(r => r.PaidAt).ToList();
-        var remaining = Math.Max(0m, policy.Premium - policy.Paid);
+        var remaining = policy.Status == PolicyStatus.Cancelled ? 0m : Math.Max(0m, policy.Premium - policy.Paid);
         var insurerName = policy.Insurer?.Name ?? "—";
         var insurerCode = policy.Insurer?.Code ?? "—";
         var insurerHotline = policy.Insurer?.Hotline ?? "—";
@@ -281,9 +535,11 @@ public sealed class InsuranceExportService : IInsuranceExportService
                         });
 
                         AddInfoPair(t, "Khách hàng / Chủ xe", policy.CustomerName, "Số điện thoại", policy.CustomerPhone ?? "—");
-                        AddInfoPair(t, "Biển số / Mã tài sản", policy.VehiclePlate, "Mẫu xe / Tài sản", $"{policy.VehicleModel ?? "—"} ({policy.VehicleYear})");
+                        AddInfoPair(t, "Biển số / Mã tài sản", policy.VehiclePlate, "Mẫu xe / Năm SX", $"{policy.VehicleModel ?? "—"} ({policy.VehicleYear})");
                         AddInfoPair(t, "Hãng bảo hiểm", $"{insurerName} ({insurerCode})", "Hotline cứu hộ", insurerHotline);
                         AddInfoPair(t, "Loại hình bảo hiểm", Ui.Type(policy.Type), "Thẩm định (UW)", uwText);
+                        if (!string.IsNullOrWhiteSpace(policy.LienholderBank))
+                            AddInfoPair(t, "Ngân hàng thụ hưởng", policy.LienholderBank, "Mức khấu trừ", FmtMoney(policy.DeductibleAmount));
                     });
 
                     col.Item().Text("2. GIÁ TRỊ BẢO HIỂM, PHÍ & THỜI HẠN HIỆU LỰC").FontSize(10.5f).Bold().FontColor(TealHex);
@@ -328,6 +584,18 @@ public sealed class InsuranceExportService : IInsuranceExportService
                                 t.Span($"{policy.CreatedAt:dd/MM/yyyy}");
                             });
                         });
+
+                        if (policy.Type == InsuranceType.CompulsoryTPL)
+                        {
+                            box.Item().Text("Mức trách nhiệm TNDS (NĐ 67/2023/NĐ-CP): 150.000.000 VNĐ/người/vụ · 100.000.000 VNĐ/tài sản/vụ.")
+                                .FontSize(8.5f).FontColor(TealHex).SemiBold();
+                        }
+
+                        if (!string.IsNullOrWhiteSpace(policy.LienholderBank))
+                        {
+                            box.Item().Text($"Điều khoản Thụ hưởng Ngân hàng: Quyền lợi bồi thường tổn thất toàn bộ hoặc trên mức thỏa thuận được ưu tiên chi trả cho {policy.LienholderBank} theo hợp đồng tín dụng.")
+                                .FontSize(8.5f).FontColor("#B45309").SemiBold();
+                        }
 
                         if (!string.IsNullOrWhiteSpace(policy.UnderwrittenBy) || !string.IsNullOrWhiteSpace(policy.UnderwritingNote))
                         {
@@ -381,7 +649,7 @@ public sealed class InsuranceExportService : IInsuranceExportService
                                 var bg = i % 2 == 1 ? "#F8FAFC" : "#FFFFFF";
                                 AddTableDataCell(t.Cell(), (i + 1).ToString(), bg, center: true);
                                 AddTableDataCell(t.Cell(), rc.PaidAt.ToString("dd/MM/yyyy HH:mm"), bg);
-                                AddTableDataCell(t.Cell(), rc.Method, bg);
+                                AddTableDataCell(t.Cell(), $"{rc.Method} ({rc.ReceiptType})", bg);
                                 AddTableDataCell(t.Cell(), FmtMoney(rc.Amount), bg, right: true, bold: true);
                             }
                         }
@@ -429,7 +697,8 @@ public sealed class InsuranceExportService : IInsuranceExportService
         var p = claim.Policy;
         var insurerName = p?.Insurer?.Name ?? "—";
         var statusText = Ui.Claim(claim.Status).text;
-        var diffText = claim.AssessedAmount.HasValue ? FmtMoney(claim.ClaimAmount - claim.AssessedAmount.Value) : "—";
+        var approved = claim.NetApprovedAmount ?? claim.AssessedAmount;
+        var diffText = approved.HasValue ? FmtMoney(claim.ClaimAmount - approved.Value) : "—";
 
         return Document.Create(container =>
         {
@@ -476,7 +745,7 @@ public sealed class InsuranceExportService : IInsuranceExportService
                         AddInfoPair(t, "Số hồ sơ bồi thường", claim.Code, "Số hợp đồng BH", p?.Code ?? "—");
                         AddInfoPair(t, "Khách hàng / Chủ xe", p?.CustomerName ?? "—", "Số điện thoại", p?.CustomerPhone ?? "—");
                         AddInfoPair(t, "Biển số / Tài sản", p?.VehiclePlate ?? "—", "Mẫu xe", p != null ? $"{p.VehicleModel ?? "—"} ({p.VehicleYear})" : "—");
-                        AddInfoPair(t, "Hãng bảo hiểm", insurerName, "Loại hình BH", p != null ? Ui.Type(p.Type) : "—");
+                        AddInfoPair(t, "Hãng bảo hiểm", insurerName, "Gara sửa chữa", claim.GarageName ?? "—");
                     });
 
                     col.Item().Text("2. DIỄN BIẾN SỰ CỐ & MÔ TẢ TỔN THẤT").FontSize(10.5f).Bold().FontColor(TealHex);
@@ -501,6 +770,40 @@ public sealed class InsuranceExportService : IInsuranceExportService
                         box.Item().Text(string.IsNullOrWhiteSpace(claim.Description) ? "—" : claim.Description);
                     });
 
+                    if (claim.EstimateItems.Count > 0)
+                    {
+                        col.Item().Text($"3A. BẢNG KÊ BÁO GIÁ SỬA CHỮA XƯỞNG ({claim.EstimateItems.Count} HẠNG MỤC)").FontSize(10.5f).Bold().FontColor(TealHex);
+                        col.Item().Border(0.75f).BorderColor(SlateBorderHex).Table(t =>
+                        {
+                            t.ColumnsDefinition(c =>
+                            {
+                                c.RelativeColumn(1f);
+                                c.RelativeColumn(2.2f);
+                                c.RelativeColumn(0.6f);
+                                c.RelativeColumn(1.2f);
+                                c.RelativeColumn(1.2f);
+                            });
+                            t.Header(h =>
+                            {
+                                AddTableHeaderCell(h.Cell(), "Nhóm");
+                                AddTableHeaderCell(h.Cell(), "Hạng mục");
+                                AddTableHeaderCell(h.Cell(), "SL", center: true);
+                                AddTableHeaderCell(h.Cell(), "Đề xuất", right: true);
+                                AddTableHeaderCell(h.Cell(), "Duyệt", right: true);
+                            });
+                            for (var i = 0; i < claim.EstimateItems.Count; i++)
+                            {
+                                var it = claim.EstimateItems[i];
+                                var bg = i % 2 == 1 ? "#F8FAFC" : "#FFFFFF";
+                                AddTableDataCell(t.Cell(), it.ItemType, bg);
+                                AddTableDataCell(t.Cell(), it.PartName, bg);
+                                AddTableDataCell(t.Cell(), it.Quantity.ToString(), bg, center: true);
+                                AddTableDataCell(t.Cell(), FmtMoney(it.ProposedAmount), bg, right: true);
+                                AddTableDataCell(t.Cell(), FmtMoney(it.ApprovedAmount), bg, right: true, bold: true);
+                            }
+                        });
+                    }
+
                     col.Item().Text("3. KẾT QUẢ GIÁM ĐỊNH & ĐỀ XUẤT CHI TRẢ").FontSize(10.5f).Bold().FontColor(TealHex);
                     col.Item().Border(0.75f).BorderColor(SlateBorderHex).Table(t =>
                     {
@@ -519,16 +822,11 @@ public sealed class InsuranceExportService : IInsuranceExportService
                         AddTableDataCell(t.Cell(), "Số tiền khách hàng yêu cầu bồi thường", "#FFFFFF");
                         AddTableDataCell(t.Cell(), FmtMoney(claim.ClaimAmount), "#FFFFFF", right: true, bold: true);
 
-                        AddTableDataCell(t.Cell(), "Số tiền giám định duyệt bồi thường", "#F8FAFC");
-                        AddTableDataCell(
-                            t.Cell(),
-                            claim.AssessedAmount.HasValue ? FmtMoney(claim.AssessedAmount.Value) : "Chưa giám định",
-                            "#F8FAFC",
-                            right: true,
-                            bold: true);
+                        AddTableDataCell(t.Cell(), $"Khấu hao / Tỷ lệ lỗi ({claim.FaultRatioPct:0}%) / Miễn thường ({FmtMoney(claim.DeductibleApplied)})", "#F8FAFC");
+                        AddTableDataCell(t.Cell(), diffText, "#F8FAFC", right: true);
 
-                        AddTableDataCell(t.Cell(), "Chênh lệch / Giảm trừ / Khấu trừ", "#FFFFFF");
-                        AddTableDataCell(t.Cell(), diffText, "#FFFFFF", right: true);
+                        AddTableDataCell(t.Cell(), $"Số tiền duyệt bồi thường ròng (Cấp L{claim.ApprovalLevel})", "#FFFFFF");
+                        AddTableDataCell(t.Cell(), approved.HasValue ? FmtMoney(approved.Value) : "Chưa giám định", "#FFFFFF", right: true, bold: true);
                     });
 
                     col.Item().Background(TealSoftHex).Border(0.75f).BorderColor("#99F6E4").Padding(10).Column(box =>
@@ -539,18 +837,18 @@ public sealed class InsuranceExportService : IInsuranceExportService
                             r.RelativeItem().Text(t =>
                             {
                                 t.Span("Giám định viên: ").SemiBold();
-                                t.Span(claim.AssessedBy ?? "Chưa phân công");
+                                t.Span(claim.AssessedBy ?? claim.SurveyorName ?? "Chưa phân công");
                             });
                             r.RelativeItem().AlignRight().Text(t =>
                             {
-                                t.Span("Thời điểm giám định: ").SemiBold();
+                                t.Span("Thời điểm duyệt: ").SemiBold();
                                 t.Span(claim.AssessedAt.HasValue ? claim.AssessedAt.Value.ToString("dd/MM/yyyy HH:mm") : "—");
                             });
                         });
                         box.Item().Text(t =>
                         {
                             t.Span("Ghi chú / Kết luận giám định: ").SemiBold();
-                            t.Span(string.IsNullOrWhiteSpace(claim.AssessmentNote) ? "—" : claim.AssessmentNote);
+                            t.Span(string.IsNullOrWhiteSpace(claim.AssessmentNote) ? (claim.SurveyNote ?? "—") : claim.AssessmentNote);
                         });
                         box.Item().PaddingTop(2).LineHorizontal(0.5f).LineColor("#99F6E4");
                         box.Item().Row(r =>
@@ -581,7 +879,7 @@ public sealed class InsuranceExportService : IInsuranceExportService
                             left.Item().AlignCenter().Text("GIÁM ĐỊNH VIÊN").Bold().FontSize(9.5f);
                             left.Item().AlignCenter().Text("(Ký & ghi rõ họ tên)").FontSize(8.5f).Italic().FontColor(SlateMutedHex);
                             left.Item().Height(48);
-                            left.Item().AlignCenter().Text(claim.AssessedBy ?? "Giám định viên").FontSize(9).SemiBold();
+                            left.Item().AlignCenter().Text(claim.AssessedBy ?? claim.SurveyorName ?? "Giám định viên").FontSize(9).SemiBold();
                         });
                         sig.ConstantItem(16);
                         sig.RelativeItem().Border(0.75f).BorderColor(SlateBorderHex).Padding(10).Column(right =>

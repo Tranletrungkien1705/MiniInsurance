@@ -9,6 +9,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends libfontconfig1 
 WORKDIR /app
 COPY --from=build /app/publish ./
 ENV DOTNET_hostBuilder__reloadConfigOnChange=false \
+    DOTNET_PROCESSOR_COUNT=1 \
+    DOTNET_TieredPGO=0 \
     DOTNET_GCServer=0 \
     DOTNET_GCHeapHardLimit=0x16000000
 EXPOSE 8080

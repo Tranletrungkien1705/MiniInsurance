@@ -1,20 +1,43 @@
 const base = '/api/v1'
 
-async function req(path, opts = {}) {
-  const res = await fetch(base + path, {
-    headers: { 'Content-Type': 'application/json' },
+function getCookie(name) {
+  const m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'))
+  return m ? decodeURIComponent(m[1]) : ''
+}
+
+export function getOrgKey() {
+  return localStorage.getItem('miniins_org_key') || getCookie('org_key') || ''
+}
+
+export function setOrgKey(key) {
+  if (key) localStorage.setItem('miniins_org_key', key)
+  else localStorage.removeItem('miniins_org_key')
+}
+
+async function reqRaw(url, opts = {}) {
+  const orgKey = getOrgKey()
+  const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) }
+  if (orgKey) headers['X-Api-Key'] = orgKey
+
+  const res = await fetch(url, {
     credentials: 'same-origin',
     ...opts,
-    body: opts.body ? JSON.stringify(opts.body) : undefined
+    headers,
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
   })
   const text = await res.text()
-  const data = text ? JSON.parse(text) : null
-  if (!res.ok) throw new Error(data?.error || `Lỗi ${res.status}`)
+  let data = null
+  try { data = text ? JSON.parse(text) : null } catch { data = text }
+  if (!res.ok) throw new Error(data?.error || data?.message || `Lỗi ${res.status}`)
   return { data, cache: res.headers.get('X-Cache') }
 }
 
+const req = (path, opts) => reqRaw(base + path, opts)
+
 async function downloadBlob(path, fallbackFilename) {
-  const res = await fetch(base + path, { credentials: 'same-origin' })
+  const orgKey = getOrgKey()
+  const headers = orgKey ? { 'X-Api-Key': orgKey } : {}
+  const res = await fetch(base + path, { credentials: 'same-origin', headers })
   if (!res.ok) {
     let msg = `Lỗi tải tệp (${res.status})`
     try {
@@ -37,31 +60,97 @@ async function downloadBlob(path, fallbackFilename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+function buildQs(params = {}) {
+  const sp = new URLSearchParams()
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== null && v !== undefined && v !== '') sp.set(k, String(v))
+  })
+  const s = sp.toString()
+  return s ? `?${s}` : ''
+}
+
 export const api = {
   dashboard: () => req('/dashboard'),
-  calcPremium: (type, sumInsured, vehicleYear = 2026, termMonths = 12) =>
-    req(`/calculate-premium?type=${type}&sumInsured=${sumInsured}&vehicleYear=${vehicleYear}&termMonths=${termMonths}`),
-  insurers: () => req('/insurers'),
+  calcPremium: (params) => {
+    if (typeof params === 'object') return req(`/calculate-premium${buildQs(params)}`)
+    return req(`/calculate-premium?type=${params}`)
+  },
+
+  // Orgs / Multi-Tenant
+  orgs: (params) => req(`/orgs${buildQs(params)}`),
+  switchOrg: async (apiKey) => {
+    const r = await req('/orgs/switch', { method: 'POST', body: { apiKey } })
+    setOrgKey(apiKey)
+    return r
+  },
+  registerOrg: (b) => reqRaw('/api/orgs/register', { method: 'POST', body: b }),
+  updateOrg: (id, b) => req(`/orgs/${id}`, { method: 'PUT', body: b }),
+  deleteOrg: (id) => req(`/orgs/${id}`, { method: 'DELETE' }),
+
+  // Insurers
+  insurers: (params) => req(`/insurers${buildQs(params)}`),
   createInsurer: (b) => req('/insurers', { method: 'POST', body: b }),
-  policies: (status, q) => req(`/policies?${status != null ? `status=${status}&` : ''}${q ? `q=${encodeURIComponent(q)}` : ''}`),
+  updateInsurer: (id, b) => req(`/insurers/${id}`, { method: 'PUT', body: b }),
+  deleteInsurer: (id) => req(`/insurers/${id}`, { method: 'DELETE' }),
+
+  // Policies
+  policies: (statusOrParams, q) => {
+    if (statusOrParams && typeof statusOrParams === 'object')
+      return req(`/policies${buildQs(statusOrParams)}`)
+    return req(`/policies${buildQs({ status: statusOrParams, q })}`)
+  },
   policy: (id) => req(`/policies/${id}`),
   createPolicy: (b) => req('/policies', { method: 'POST', body: b }),
+  updatePolicy: (id, b) => req(`/policies/${id}`, { method: 'PUT', body: b }),
+  deletePolicy: (id) => req(`/policies/${id}`, { method: 'DELETE' }),
   underwrite: (id, b) => req(`/policies/${id}/underwrite`, { method: 'POST', body: b }),
   receipt: (id, b) => req(`/policies/${id}/receipt`, { method: 'POST', body: b }),
-  cancel: (id) => req(`/policies/${id}/cancel`, { method: 'POST' }),
-  claims: (status, q) => req(`/claims?${status != null ? `status=${status}&` : ''}${q ? `q=${encodeURIComponent(q)}` : ''}`),
-  fileClaim: (id, b) => req(`/policies/${id}/claims`, { method: 'POST', body: b }),
+  cancelPreview: (id) => req(`/policies/${id}/cancel-preview`),
+  cancel: (id, b) => req(`/policies/${id}/cancel`, { method: 'POST', body: b || {} }),
+  sweepExpired: () => req('/policies/sweep-expired', { method: 'POST' }),
+
+  // Renewals
+  renewals: (params) => req(`/renewals${buildQs(params)}`),
+  renewPolicy: (id, b) => req(`/policies/${id}/renew`, { method: 'POST', body: b || {} }),
+  logRenewalContact: (id, b) => req(`/policies/${id}/renewal-contact`, { method: 'POST', body: b }),
+
+  // Claims 5-stage state machine
+  claims: (statusOrParams, q) => {
+    if (statusOrParams && typeof statusOrParams === 'object')
+      return req(`/claims${buildQs(statusOrParams)}`)
+    return req(`/claims${buildQs({ status: statusOrParams, q })}`)
+  },
+  claim: (id) => req(`/claims/${id}`),
+  fileClaim: (policyId, b) => req(`/policies/${policyId}/claims`, { method: 'POST', body: b }),
+  updateClaim: (id, b) => req(`/claims/${id}`, { method: 'PUT', body: b }),
+  deleteClaim: (id) => req(`/claims/${id}`, { method: 'DELETE' }),
+  surveyClaim: (cid, b) => req(`/claims/${cid}/survey`, { method: 'POST', body: b }),
+  estimateClaim: (cid, b) => req(`/claims/${cid}/estimate`, { method: 'POST', body: b }),
   assessClaim: (cid, b) => req(`/claims/${cid}/assess`, { method: 'POST', body: b }),
   payoutClaim: (cid, b) => req(`/claims/${cid}/payout`, { method: 'POST', body: b || {} }),
   claimStatus: (cid, status) => req(`/claims/${cid}/status`, { method: 'POST', body: { status } }),
+
+  // BI Reports & Exports
+  commissionLossRatioReport: (params) => req(`/reports/commission-loss-ratio${buildQs(params)}`),
   exportWorkbook: () => downloadBlob('/export/insurance.xlsx', 'MiniInsurance.xlsx'),
   exportSummaryPdf: () => downloadBlob('/export/insurance.pdf', 'MiniInsurance_BaoCao.pdf'),
   exportPolicyCertificate: (id, code) => downloadBlob(`/export/policies/${id}/certificate.pdf`, `GiayChungNhan_${code || id}.pdf`),
-  exportClaimAssessment: (id, code) => downloadBlob(`/export/claims/${id}/assessment.pdf`, `BienBanGiamDinh_${code || id}.pdf`)
+  exportClaimAssessment: (id, code) => downloadBlob(`/export/claims/${id}/assessment.pdf`, `BienBanGiamDinh_${code || id}.pdf`),
+  exportCommissionLossRatioWorkbook: (params) => downloadBlob(`/export/commission-loss-ratio.xlsx${buildQs(params)}`, 'MiniInsurance_BI_HoaHong_LossRatio.xlsx'),
+  exportCommissionLossRatioPdf: (params) => downloadBlob(`/export/commission-loss-ratio.pdf${buildQs(params)}`, 'MiniInsurance_BI_HoaHong_LossRatio.pdf')
 }
 
 export const fmtMoney = (n) => Number(n ?? 0).toLocaleString('vi-VN') + ' ₫'
 export const fmtDate = (s) => s ? new Date(s).toLocaleDateString('vi-VN') : '—'
+export const fmtDateInput = (s) => s ? new Date(s).toISOString().slice(0, 10) : ''
 export const TYPES = ['TNDS bắt buộc', 'Vật chất thân vỏ', 'Tai nạn người ngồi']
 export const STATUS = ['Chờ đóng phí', 'Hiệu lực', 'Hết hạn', 'Đã hủy']
-export const CLAIMS = ['Đã khai báo', 'Đã duyệt', 'Từ chối', 'Đã chi trả']
+
+export const CLAIM_STATUS_OPTIONS = [
+  { value: 0, label: 'Tiếp nhận FNOL' },
+  { value: 4, label: 'Giám định hiện trường' },
+  { value: 5, label: 'Báo giá Gara' },
+  { value: 1, label: 'Đã duyệt BT' },
+  { value: 3, label: 'Đã chi trả' },
+  { value: 2, label: 'Từ chối' }
+]

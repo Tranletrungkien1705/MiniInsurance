@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using MiniInsurance.Data;
 using MiniInsurance.Models;
@@ -23,10 +24,19 @@ builder.Services.AddDbContext<AppDbContext>(o =>
 builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddScoped<IInsuranceService, InsuranceService>();
 builder.Services.AddSingleton<IInsuranceExportService, InsuranceExportService>();
+builder.Services.AddHostedService<PolicyExpiryHostedService>();
 builder.Services.AddFleetObs();
-builder.Services.AddControllersWithViews();
+builder.Services.AddControllers();
 
 var app = builder.Build();
+var fwdOpts = new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+};
+fwdOpts.KnownNetworks.Clear();
+fwdOpts.KnownProxies.Clear();
+app.UseForwardedHeaders(fwdOpts);
+
 var isPostgres = DbUtil.IsPostgres(conn);
 var seedState = "pending";
 string? seedError = null;
@@ -74,7 +84,11 @@ FleetObs.ReportLicense(Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "h
 
 app.Use(async (ctx, next) =>
 {
-    if (ctx.Request.Path.StartsWithSegments("/healthz")) { await next(); return; }
+    if (ctx.Request.Path.StartsWithSegments("/healthz") || ctx.Request.Path.StartsWithSegments("/favicon.ico"))
+    {
+        await next();
+        return;
+    }
     var key = ctx.Request.Headers["X-Api-Key"].FirstOrDefault();
     if (string.IsNullOrWhiteSpace(key)) ctx.Request.Cookies.TryGetValue(TenantContext.CookieName, out key);
     if (!string.IsNullOrWhiteSpace(key))
@@ -90,58 +104,88 @@ app.Use(async (ctx, next) =>
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.MapGet("/healthz", () => "ok");
+app.MapGet("/favicon.ico", () =>
+{
+    const string svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='#0f766e'/><text x='16' y='21' text-anchor='middle' fill='white' font-family='sans-serif' font-size='13' font-weight='800'>MI</text></svg>";
+    return Results.Content(svg, "image/svg+xml");
+});
 app.MapGet("/api/seed-status", () => Results.Ok(new { app = "miniinsurance", provider = isPostgres ? "postgres" : "sqlite", seedState, seedError }));
 
 // API tra cứu bảo hiểm theo biển số (MiniShowroom/MiniService kiểm tra xe còn hạn BH)
 app.MapGet("/api/policy", async (string plate, IInsuranceService svc) =>
 {
-    var p = await svc.GetByPlateAsync(plate);
+    var list = await svc.GetPoliciesByPlateAsync(plate);
+    var p = list.FirstOrDefault();
     if (p == null) return Results.NotFound(new { plate, insured = false });
     return Results.Ok(new
     {
         plate = p.VehiclePlate, p.Code, insurer = p.Insurer.Name, type = Ui.Type(p.Type),
         status = Ui.Status(p.Status).text, sumInsured = p.SumInsured, endDate = p.EndDate.ToString("yyyy-MM-dd"),
-        insured = p.Status == PolicyStatus.Active, daysToExpiry = p.DaysToExpiry
+        insured = p.Status == PolicyStatus.Active, daysToExpiry = p.DaysToExpiry,
+        lienholderBank = p.LienholderBank,
+        allPolicies = list.Select(x => new { x.Id, x.Code, type = Ui.Type(x.Type), status = Ui.Status(x.Status).text, x.EndDate, x.SumInsured })
     });
 });
 
-// API tích hợp: MiniShowroom giao xe → tự lập bảo hiểm TNDS bắt buộc cho xe mới (chọn công ty BH đầu tiên).
+// API tích hợp: MiniShowroom giao xe → tự lập bảo hiểm TNDS bắt buộc theo chuẩn NĐ 67/2023 cho xe mới (chọn hãng IsDefault).
 app.MapPost("/api/ext/auto-policy", async (AutoPolicyDto dto, IInsuranceService svc) =>
 {
-    var insurers = await svc.InsurersAsync();
+    var insurers = await svc.InsurersAsync(isActive: true);
+    if (insurers.Count == 0) insurers = await svc.InsurersAsync();
     if (insurers.Count == 0) return Results.BadRequest(new { error = "Chưa có công ty bảo hiểm." });
     if (string.IsNullOrWhiteSpace(dto.Plate)) return Results.BadRequest(new { error = "Cần biển số." });
-    var sum = dto.SumInsured > 0 ? dto.SumInsured : 500_000_000;
+
+    var chosenInsurer = insurers.FirstOrDefault(i => i.IsDefault) ?? insurers[0];
+    var seats = dto.SeatCount > 0 ? dto.SeatCount : 5;
+    var calc = svc.CalculatePremium(InsuranceType.CompulsoryTPL, dto.SumInsured, DateTime.Today.Year, 12, seats, dto.IsCommercial);
+    var sum = calc.SumInsured;
+
     var id = await svc.CreatePolicyAsync(new Policy
     {
-        CustomerName = dto.CustomerName ?? "Khách mua xe", CustomerPhone = dto.CustomerPhone,
-        VehiclePlate = dto.Plate.Trim(), VehicleModel = dto.VehicleModel,
-        InsurerId = insurers[0].Id, Type = InsuranceType.CompulsoryTPL,
-        SumInsured = sum, Premium = Math.Round(sum * 0.0015m, 0),   // ~0.15% TNDS
-        StartDate = DateTime.Today, EndDate = DateTime.Today.AddYears(1)
+        CustomerName = dto.CustomerName ?? "Khách mua xe",
+        CustomerPhone = dto.CustomerPhone,
+        VehiclePlate = dto.Plate.Trim(),
+        VehicleModel = dto.VehicleModel,
+        InsurerId = chosenInsurer.Id,
+        Type = InsuranceType.CompulsoryTPL,
+        SeatCount = seats,
+        IsCommercialUse = dto.IsCommercial,
+        SumInsured = sum,
+        Premium = calc.Premium,
+        StartDate = DateTime.Today,
+        EndDate = DateTime.Today.AddYears(1),
+        ProductCategory = "Motor"
     });
-    var p0 = await svc.GetPolicyAsync(id);
-    // TNDS bắt buộc đóng ngay khi mua xe → ghi biên nhận đủ phí để kích hoạt hợp đồng.
-    await svc.AddReceiptAsync(id, p0!.Premium, "Tiền mặt");
+    // TNDS bắt buộc đạt Auto-UW tường minh theo NĐ 67/2023 và đóng đủ phí khi giao xe mới.
+    await svc.UnderwriteAsync(id, true, "Auto-UW TNDS (NĐ 67/2023)", "TNDS bắt buộc xe mới từ Showroom");
+    await svc.AddReceiptAsync(id, calc.Premium, "Tiền mặt");
     var p = await svc.GetPolicyAsync(id);
-    return Results.Ok(new { policyId = id, code = p!.Code, insurer = insurers[0].Name, premium = p.Premium, status = Ui.Status(p.Status).text });
+    return Results.Ok(new { policyId = id, code = p!.Code, insurer = chosenInsurer.Name, premium = p.Premium, status = Ui.Status(p.Status).text });
 });
 
 // API tích hợp: MiniService lập yêu cầu bồi thường cho xe còn bảo hiểm (sửa sau tai nạn).
 app.MapPost("/api/ext/claim", async (ExtClaimDto dto, IInsuranceService svc) =>
 {
     if (string.IsNullOrWhiteSpace(dto.Plate)) return Results.BadRequest(new { error = "Cần biển số." });
-    var p = await svc.GetByPlateAsync(dto.Plate);
+    var policies = await svc.GetPoliciesByPlateAsync(dto.Plate);
+    var p = policies.FirstOrDefault(x => x.Status == PolicyStatus.Active) ?? policies.FirstOrDefault();
     if (p == null) return Results.NotFound(new { error = "Xe chưa có hợp đồng bảo hiểm." });
     if (p.Status != PolicyStatus.Active) return Results.BadRequest(new { error = "Hợp đồng chưa/không còn hiệu lực.", status = Ui.Status(p.Status).text });
     if (dto.Amount <= 0) return Results.BadRequest(new { error = "Số tiền yêu cầu phải > 0." });
     var incident = DateTime.TryParse(dto.IncidentDate, out var d) ? d : DateTime.Today;
-    var id = await svc.FileClaimAsync(p.Id, incident, dto.Description ?? "Sửa chữa sau va chạm", dto.Amount);
-    var c = (await svc.GetPolicyAsync(p.Id))!.Claims.First(x => x.Id == id);
-    return Results.Ok(new { claimId = id, code = c.Code, policyCode = p.Code, status = Ui.Claim(c.Status).text, amount = c.ClaimAmount });
+    try
+    {
+        var id = await svc.FileClaimAsync(p.Id, incident, dto.Description ?? "Sửa chữa sau va chạm", dto.Amount, "MiniService");
+        var c = (await svc.GetPolicyAsync(p.Id))!.Claims.First(x => x.Id == id);
+        return Results.Ok(new { claimId = id, code = c.Code, policyCode = p.Code, status = Ui.Claim(c.Status).text, amount = c.ClaimAmount });
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
 });
 
-// Import công ty bảo hiểm thật từ Mst_InsuranceCompany (SQL nguồn 2010.HTC). Dedupe theo Code.
+// Import công ty bảo hiểm thật (Dedupe theo Code).
 app.MapPost("/api/import/insurers", async (List<ImportInsurerDto> rows, AppDbContext db) =>
 {
     if (rows is null || rows.Count == 0) return Results.BadRequest(new { error = "Không có dữ liệu import." });
@@ -149,9 +193,9 @@ app.MapPost("/api/import/insurers", async (List<ImportInsurerDto> rows, AppDbCon
     foreach (var r in rows)
     {
         if (string.IsNullOrWhiteSpace(r.InsCompanyCode) || string.IsNullOrWhiteSpace(r.InsCompanyName)) { skipped++; continue; }
-        var code = r.InsCompanyCode.Trim();
+        var code = r.InsCompanyCode.Trim().ToUpperInvariant();
         if (await db.Insurers.AnyAsync(i => i.Code == code)) { skipped++; continue; }
-        db.Insurers.Add(new Insurer { Code = code, Name = r.InsCompanyName.Trim() });
+        db.Insurers.Add(new Insurer { Code = code, Name = r.InsCompanyName.Trim(), IsActive = true });
         added++;
     }
     await db.SaveChangesAsync();
@@ -161,18 +205,27 @@ app.MapPost("/api/import/insurers", async (List<ImportInsurerDto> rows, AppDbCon
 app.MapPost("/api/orgs/register", async (RegisterOrgDto dto, AppDbContext db) =>
 {
     if (string.IsNullOrWhiteSpace(dto.Name)) return Results.BadRequest(new { error = "Cần Name." });
-    var org = new Org { Name = dto.Name.Trim(), ApiKey = "ins_" + Guid.NewGuid().ToString("N") };
-    db.Orgs.Add(org); await db.SaveChangesAsync();
-    return Results.Ok(new { orgId = org.Id, apiKey = org.ApiKey });
+    var org = new Org
+    {
+        Name = dto.Name.Trim(),
+        Code = string.IsNullOrWhiteSpace(dto.Code) ? $"ORG-{DateTime.Now:yyMMddHHmm}" : dto.Code.Trim().ToUpperInvariant(),
+        TaxCode = dto.TaxCode?.Trim(),
+        Address = dto.Address?.Trim(),
+        ApiKey = "ins_" + Guid.NewGuid().ToString("N"),
+        IsActive = true
+    };
+    db.Orgs.Add(org);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { orgId = org.Id, apiKey = org.ApiKey, name = org.Name, code = org.Code });
 });
 
-app.MapControllerRoute(name: "default", pattern: "{controller=Home}/{action=Index}/{id?}");
+app.MapControllers();
 app.MapFallbackToFile("index.html");
 app.Run();
 
-record RegisterOrgDto(string Name);
+record RegisterOrgDto(string Name, string? Code = null, string? TaxCode = null, string? Address = null);
 record ImportInsurerDto(string? InsCompanyCode, string? InsCompanyName);
-record AutoPolicyDto(string Plate, string? VehicleModel, string? CustomerName, string? CustomerPhone, decimal SumInsured);
+record AutoPolicyDto(string Plate, string? VehicleModel, string? CustomerName, string? CustomerPhone, decimal SumInsured, int SeatCount = 5, bool IsCommercial = false);
 record ExtClaimDto(string Plate, decimal Amount, string? Description, string? IncidentDate);
 
 public partial class Program { }

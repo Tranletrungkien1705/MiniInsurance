@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using ClosedXML.Excel;
@@ -133,5 +134,117 @@ public sealed class ExportEndpointsTests : IClassFixture<MiniInsuranceWebFactory
         var bytes = await resp.Content.ReadAsByteArrayAsync();
         Assert.True(bytes.Length > 1000);
         Assert.Equal("%PDF-", Encoding.ASCII.GetString(bytes, 0, 5));
+    }
+
+    [Fact]
+    public async Task Pagination_WorksOnPoliciesClaimsInsurersAndRenewals()
+    {
+        var pResp = await _client.GetAsync("/api/v1/policies?page=1&pageSize=15");
+        pResp.EnsureSuccessStatusCode();
+        using var pDoc = JsonDocument.Parse(await pResp.Content.ReadAsStringAsync());
+        Assert.Equal(15, pDoc.RootElement.GetProperty("items").GetArrayLength());
+        Assert.Equal(16, pDoc.RootElement.GetProperty("total").GetInt32());
+        Assert.Equal(2, pDoc.RootElement.GetProperty("totalPages").GetInt32());
+
+        var cResp = await _client.GetAsync("/api/v1/claims?page=1&pageSize=15");
+        cResp.EnsureSuccessStatusCode();
+        using var cDoc = JsonDocument.Parse(await cResp.Content.ReadAsStringAsync());
+        Assert.Equal(12, cDoc.RootElement.GetProperty("items").GetArrayLength());
+
+        var iResp = await _client.GetAsync("/api/v1/insurers?page=1&pageSize=15");
+        iResp.EnsureSuccessStatusCode();
+        using var iDoc = JsonDocument.Parse(await iResp.Content.ReadAsStringAsync());
+        Assert.Equal(5, iDoc.RootElement.GetProperty("items").GetArrayLength());
+
+        var rResp = await _client.GetAsync("/api/v1/renewals?window=all&page=1&pageSize=15");
+        rResp.EnsureSuccessStatusCode();
+        using var rDoc = JsonDocument.Parse(await rResp.Content.ReadAsStringAsync());
+        Assert.True(rDoc.RootElement.GetProperty("total").GetInt32() >= 4);
+    }
+
+    [Fact]
+    public async Task CommissionLossRatioReport_AndExports_ReturnValidJsonXlsxAndPdf()
+    {
+        var jsonResp = await _client.GetAsync("/api/v1/reports/commission-loss-ratio");
+        jsonResp.EnsureSuccessStatusCode();
+        using var doc = JsonDocument.Parse(await jsonResp.Content.ReadAsStringAsync());
+        Assert.True(doc.RootElement.GetProperty("gwp").GetDecimal() > 0);
+        Assert.True(doc.RootElement.GetProperty("byInsurer").GetArrayLength() >= 5);
+
+        var xlsxResp = await _client.GetAsync("/api/v1/export/commission-loss-ratio.xlsx");
+        Assert.Equal(HttpStatusCode.OK, xlsxResp.StatusCode);
+        var xBytes = await xlsxResp.Content.ReadAsByteArrayAsync();
+        Assert.Equal((byte)'P', xBytes[0]);
+        Assert.Equal((byte)'K', xBytes[1]);
+        using var ms = new MemoryStream(xBytes);
+        using var wb = new XLWorkbook(ms);
+        Assert.True(wb.TryGetWorksheet("TongQuan_BI_Summary", out _));
+        Assert.True(wb.TryGetWorksheet("HoaHong_LossRatio_HangBH", out _));
+
+        var pdfResp = await _client.GetAsync("/api/v1/export/commission-loss-ratio.pdf");
+        Assert.Equal(HttpStatusCode.OK, pdfResp.StatusCode);
+        var pBytes = await pdfResp.Content.ReadAsByteArrayAsync();
+        Assert.Equal("%PDF-", Encoding.ASCII.GetString(pBytes, 0, 5));
+    }
+
+    [Fact]
+    public async Task OrgSwitcher_And_Favicon_And_PureReactShell_Work()
+    {
+        var favResp = await _client.GetAsync("/favicon.ico");
+        Assert.Equal(HttpStatusCode.OK, favResp.StatusCode);
+
+        var rootHtml = await _client.GetStringAsync("/");
+        Assert.Contains("id=\"root\"", rootHtml);
+        Assert.DoesNotContain("<iframe", rootHtml, StringComparison.OrdinalIgnoreCase);
+
+        var regResp = await _client.PostAsJsonAsync("/api/orgs/register", new { name = "Chi nhánh Test QA", code = "QA-01" });
+        regResp.EnsureSuccessStatusCode();
+        using var regDoc = JsonDocument.Parse(await regResp.Content.ReadAsStringAsync());
+        var apiKey = regDoc.RootElement.GetProperty("apiKey").GetString()!;
+
+        var req = new HttpRequestMessage(HttpMethod.Get, "/api/v1/policies");
+        req.Headers.Add("X-Api-Key", apiKey);
+        var polResp = await _client.SendAsync(req);
+        polResp.EnsureSuccessStatusCode();
+        using var polDoc = JsonDocument.Parse(await polResp.Content.ReadAsStringAsync());
+        Assert.Equal(0, polDoc.RootElement.GetArrayLength());
+
+        var swResp = await _client.PostAsJsonAsync("/api/v1/orgs/switch", new { apiKey });
+        Assert.Equal(HttpStatusCode.OK, swResp.StatusCode);
+    }
+
+    [Fact]
+    public async Task InsurersCrud_CreateUpdateDelete_ViaHttp_Works()
+    {
+        var createResp = await _client.PostAsJsonAsync("/api/v1/insurers", new
+        {
+            code = "VNI",
+            name = "Bảo hiểm Hàng không VNI",
+            taxCode = "0102725214",
+            hotline = "1900969690",
+            claimsHotline = "1900969690",
+            commissionRatePct = 14.5m,
+            isDefault = false,
+            isActive = true
+        });
+        createResp.EnsureSuccessStatusCode();
+        using var cDoc = JsonDocument.Parse(await createResp.Content.ReadAsStringAsync());
+        var id = cDoc.RootElement.GetProperty("id").GetInt32();
+
+        var putResp = await _client.PutAsJsonAsync($"/api/v1/insurers/{id}", new
+        {
+            code = "VNI",
+            name = "Bảo hiểm VNI Pro",
+            taxCode = "0102725214",
+            hotline = "1900969690",
+            claimsHotline = "1800969690",
+            commissionRatePct = 16.0m,
+            isDefault = false,
+            isActive = true
+        });
+        Assert.Equal(HttpStatusCode.OK, putResp.StatusCode);
+
+        var delResp = await _client.DeleteAsync($"/api/v1/insurers/{id}");
+        Assert.Equal(HttpStatusCode.OK, delResp.StatusCode);
     }
 }
