@@ -1,8 +1,13 @@
 using System.Security;
+using System.Text.Json;
 using ClosedXML.Excel;
 using MiniInsurance.Models;
+using VinaCore.Core.Excel;
+using VinaCore.Core.Pdf;
 
 namespace MiniInsurance.Services;
+
+public sealed record InsuranceExportTableRequest(string? Title, List<string>? Columns, List<List<JsonElement>>? Rows, string? SheetName = null);
 
 public interface IInsuranceExportService
 {
@@ -18,6 +23,8 @@ public interface IInsuranceExportService
     byte[] BuildBordereauPdf(InsurerBordereau bordereau, Insurer? insurer, IReadOnlyList<CommissionLedger> ledgers);
     byte[] BuildMasterWorkbook(string sheetName, string[] headers, double[] widths, IReadOnlyList<object?[]> rows);
     byte[] BuildMasterTablePdf(string topLabel, string title, string subtitle, IReadOnlyList<string> headers, float[] weights, IReadOnlyList<IReadOnlyList<string>> rows, bool landscape = false);
+    byte[] ExportTableExcel(InsuranceExportTableRequest req);
+    byte[] ExportTablePdf(InsuranceExportTableRequest req);
     Tt78XmlResult BuildTt78Xml(Receipt? receipt, Policy? policy, Org? org);
 }
 
@@ -670,6 +677,47 @@ public sealed class InsuranceExportService : IInsuranceExportService
         pdf.AddTable(headers, weights, rows);
         return pdf.Finish();
     }
+
+    public byte[] ExportTableExcel(InsuranceExportTableRequest req)
+    {
+        var title = string.IsNullOrWhiteSpace(req.Title) ? "Báo cáo Dữ liệu MiniInsurance" : req.Title.Trim();
+        var cols = (req.Columns ?? []).Select(c => new VinaExcelColumn(c, VinaExcelFormat.Text)).ToList();
+        if (cols.Count == 0) cols.Add(new VinaExcelColumn("Dữ liệu", VinaExcelFormat.Text));
+        var rows = (req.Rows ?? []).Select(r => (IReadOnlyList<object?>)r.Select(ExtractJsonCell).ToList()).ToList();
+        return VinaExcelWriter.GenerateSingleSheet(
+            string.IsNullOrWhiteSpace(req.SheetName) ? "BaoHiem" : req.SheetName.Trim(),
+            cols,
+            rows,
+            title,
+            $"MiniInsurance · Xuất ngày {DateTime.UtcNow.AddHours(7):dd/MM/yyyy HH:mm}");
+    }
+
+    public byte[] ExportTablePdf(InsuranceExportTableRequest req)
+    {
+        var title = string.IsNullOrWhiteSpace(req.Title) ? "BÁO CÁO DỮ LIỆU MINIINSURANCE" : req.Title.Trim();
+        var rawCols = req.Columns is { Count: > 0 } ? req.Columns : ["Dữ liệu"];
+        var cols = rawCols.Select(c => new VinaPdfColumn(c, 1.0)).ToList();
+        var rows = (req.Rows ?? []).Select(r => (IReadOnlyList<string>)r.Select(el => ExtractJsonCell(el)?.ToString() ?? string.Empty).ToList()).ToList();
+        return VinaPdfWriter.Generate(new VinaPdfDocumentRequest
+        {
+            Title = title,
+            Subtitle = $"Dữ liệu trực tiếp theo màn hình · Tổng {rows.Count} dòng",
+            SystemName = "MiniInsurance · Bảo hiểm Xe cơ giới & Bồi thường",
+            Landscape = cols.Count > 5,
+            Columns = cols,
+            Rows = rows
+        });
+    }
+
+    private static object? ExtractJsonCell(JsonElement el) => el.ValueKind switch
+    {
+        JsonValueKind.Null or JsonValueKind.Undefined => "",
+        JsonValueKind.String => el.GetString() ?? "",
+        JsonValueKind.Number => el.TryGetInt64(out var lv) ? lv : el.TryGetDouble(out var dv) ? dv : el.ToString(),
+        JsonValueKind.True => "Có",
+        JsonValueKind.False => "Không",
+        _ => el.ToString()
+    };
 
     public Tt78XmlResult BuildTt78Xml(Receipt? receipt, Policy? policy, Org? org)
     {

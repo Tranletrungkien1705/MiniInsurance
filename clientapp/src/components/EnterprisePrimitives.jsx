@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 
 export function Icon({ name, size = 16 }) {
   const props = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round', strokeLinejoin: 'round' }
@@ -109,6 +109,7 @@ export function WorkflowStepper({ steps = [], currentIdx = 0 }) {
 
 export function CommandPalette({ open, onClose, items = [], onNavigate }) {
   const [q, setQ] = useState('')
+  const downOnBackdrop = useRef(false)
   useEffect(() => { if (!open) setQ('') }, [open])
   const filtered = useMemo(() => {
     const k = q.trim().toLowerCase()
@@ -116,8 +117,15 @@ export function CommandPalette({ open, onClose, items = [], onNavigate }) {
   }, [items, q])
   if (!open) return null
   return (
-    <div className="modal-bg top" onClick={onClose}>
-      <div className="modal cmd-modal" onClick={e => e.stopPropagation()}>
+    <div
+      className="modal-bg top"
+      onMouseDown={e => { downOnBackdrop.current = e.target === e.currentTarget }}
+      onClick={e => {
+        if (downOnBackdrop.current && e.target === e.currentTarget) onClose()
+        downOnBackdrop.current = false
+      }}
+    >
+      <div className="modal cmd-modal">
         <div className="modal-head"><h2>Tìm nhanh phân hệ (Ctrl+K)</h2><button type="button" className="btn xs gray" onClick={onClose}>Đóng</button></div>
         <input className="cmd-input" autoFocus placeholder="Gõ tên màn hình..." value={q} onChange={e => setQ(e.target.value)} />
         <div className="cmd-list">

@@ -98,6 +98,42 @@ export function QuotesPage({ notify }) {
         title="Engine Báo giá So sánh Đa hãng (Underwriting Quote Matrix)"
         subtitle="Định phí chuẩn NĐ 67/2023 & Vật chất xe (NCB, ĐKBS, Khấu trừ, VAT 10%)"
         onNotify={notify}
+        onExcel={() => api.exportCurrentTable(
+          'xlsx',
+          'Ma trận Báo giá Bảo hiểm Đa hãng',
+          matrix.length > 0
+            ? ['Mã hãng', 'Hãng Bảo hiểm', 'Tỷ lệ %', 'Phí chưa VAT', 'VAT (10%)', 'Quỹ 1%', 'Hoa hồng (%)', 'Tổng phí thanh toán', 'Ghi chú']
+            : ['Tham số báo giá', 'Giá trị cấu hình'],
+          matrix.length > 0
+            ? matrix.map(r => [r.insurerCode, r.insurerName, r.effectiveRatePct, Number(r.netPremium || 0), Number(r.vatAmount || 0), Number(r.motorFundAmount || 0), r.commissionRatePct, Number(r.totalPayable || 0), r.formulaNote || ''])
+            : [
+                ['Nghiệp vụ BH', q.type === 0 ? 'TNDS bắt buộc' : q.type === 1 ? 'Vật chất thân vỏ' : 'Tai nạn người ngồi'],
+                ['Phân nhóm xe', q.vehicleCategory],
+                ['Mục đích sử dụng', q.usageType],
+                ['Năm sản xuất / Số chỗ', `${q.vehicleYear} / ${q.seatCount} chỗ`],
+                ['Giá trị xe / STBH (VNĐ)', Number(q.sumInsured || 0)],
+                ['Mức miễn thường (VNĐ)', Number(q.deductibleAmount || 0)],
+                ['Cấp NCB', q.ncbLevel],
+                ['ĐKBS Thủy kích / Mất cắp / Gara', `${q.flood ? 'Có' : 'Không'} / ${q.theft ? 'Có' : 'Không'} / ${q.genuineGarage ? 'Có' : 'Không'}`]
+              ],
+          'BaoGiaDaHang'
+        )}
+        onPdf={() => api.exportCurrentTable(
+          'pdf',
+          'MA TRẬN BÁO GIÁ BẢO HIỂM ĐA HÃNG',
+          matrix.length > 0
+            ? ['Hãng Bảo hiểm', 'Tỷ lệ %', 'Phí chưa VAT', 'VAT', 'Hoa hồng', 'Tổng thanh toán']
+            : ['Tham số báo giá', 'Giá trị cấu hình'],
+          matrix.length > 0
+            ? matrix.map(r => [`${r.insurerCode} - ${r.insurerName}`, `${r.effectiveRatePct}%`, fmtMoney(r.netPremium), fmtMoney(r.vatAmount), `${r.commissionRatePct}%`, fmtMoney(r.totalPayable)])
+            : [
+                ['Nghiệp vụ BH', q.type === 0 ? 'TNDS bắt buộc' : q.type === 1 ? 'Vật chất thân vỏ' : 'Tai nạn người ngồi'],
+                ['Phân nhóm / Mục đích', `${q.vehicleCategory} · ${q.usageType}`],
+                ['Năm SX / Số chỗ', `${q.vehicleYear} · ${q.seatCount} chỗ`],
+                ['Giá trị xe / STBH', fmtMoney(q.sumInsured)],
+                ['Mức miễn thường / NCB', `${fmtMoney(q.deductibleAmount)} · NCB ${q.ncbLevel}`]
+              ]
+        )}
       />
 
       <div className="card">

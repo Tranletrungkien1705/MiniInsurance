@@ -91,9 +91,22 @@ export function PoliciesPage({ notify }) {
       </div>
 
       <ExportToolbar
-        title="Quản lý Hợp đồng Bảo hiểm &amp; Thu phí"
+        title="Quản lý Hợp đồng Bảo hiểm & Thu phí"
         subtitle="Quy tắc Anti-Bypass UW: Bắt buộc Duyệt Thẩm định (UW Approved) trước khi kích hoạt"
         onNotify={notify}
+        onExcel={() => api.exportCurrentTable(
+          'xlsx',
+          'Danh sách Hợp đồng Bảo hiểm & Thu phí',
+          ['Số HĐ', 'Khách hàng', 'Biển số', 'Dòng xe', 'Hãng BH', 'Loại BH', 'STBH (VNĐ)', 'Phí BH (VNĐ)', 'Đã thu (VNĐ)', 'Hết hạn', 'Thẩm định', 'Trạng thái'],
+          (paged.items || []).map(p => [p.code, p.customerName, p.vehiclePlate, p.vehicleModel || '', p.insurer || '', p.type || '', Number(p.sumInsured || 0), Number(p.premium || 0), Number(p.paid || 0), fmtDate(p.endDate), p.underwritingText || '', p.statusText || '']),
+          'HopDongBaoHiem'
+        )}
+        onPdf={() => api.exportCurrentTable(
+          'pdf',
+          'DANH SÁCH HỢP ĐỒNG BẢO HIỂM & THU PHÍ',
+          ['Số HĐ', 'Khách hàng', 'Biển số', 'Hãng BH', 'Loại BH', 'Phí BH', 'Đã thu', 'Hết hạn', 'Trạng thái'],
+          (paged.items || []).map(p => [p.code, p.customerName, p.vehiclePlate, p.insurer || '', p.type || '', fmtMoney(p.premium), fmtMoney(p.paid), fmtDate(p.endDate), p.statusText || ''])
+        )}
       >
         <button type="button" className="btn ghost sm" onClick={runSweep} title="Quét thủ công hợp đồng quá hạn">
           <Icon name="refresh" size={14} /><span>Quét hết hạn</span>

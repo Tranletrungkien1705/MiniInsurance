@@ -76,6 +76,19 @@ export function ClaimsPage({ notify }) {
         title="Quy trình Bồi thường 5 bước: FNOL → Giám định → Báo giá Gara → Duyệt L1/L2 → Chi trả UNC"
         subtitle="Tự động kiểm soát hạn mức L1 (<= 30tr) / L2 (> 30tr) và Khóa Giải chấp Ngân hàng"
         onNotify={notify}
+        onExcel={() => api.exportCurrentTable(
+          'xlsx',
+          'Hồ sơ Bồi thường Bảo hiểm 5 bước',
+          ['Mã BT', 'Số HĐ', 'Khách hàng', 'Biển số', 'Sự cố tổn thất', 'GĐV', 'Gara', 'YC bồi thường', 'Duyệt ròng', 'Trạng thái'],
+          (paged.items || []).map(c => [c.code, c.policyCode, c.customerName, c.vehiclePlate, c.description, c.surveyorName || '', c.garageName || '', Number(c.claimAmount || 0), Number((c.netApprovedAmount ?? c.assessedAmount) || 0), c.statusText || '']),
+          'HoSoBoiThuong'
+        )}
+        onPdf={() => api.exportCurrentTable(
+          'pdf',
+          'DANH SÁCH HỒ SƠ BỒI THƯỜNG BẢO HIỂM',
+          ['Mã BT', 'Số HĐ / Biển số', 'Sự cố tổn thất', 'GĐV / Gara', 'YC bồi thường', 'Duyệt ròng', 'Trạng thái'],
+          (paged.items || []).map(c => [c.code, `${c.policyCode} · ${c.vehiclePlate}`, c.description, `${c.surveyorName || '—'} / ${c.garageName || '—'}`, fmtMoney(c.claimAmount), (c.netApprovedAmount ?? c.assessedAmount) != null ? fmtMoney(c.netApprovedAmount ?? c.assessedAmount) : '—', c.statusText || ''])
+        )}
       />
 
       <div className="card" style={{ padding: 0 }}>

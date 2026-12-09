@@ -1,14 +1,20 @@
+using System.IdentityModel.Tokens.Jwt;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
 using MiniInsurance.Data;
 using MiniInsurance.Models;
 using MiniInsurance.Services;
 using Serilog;
 using VinaCore.Core;
+using VinaCore.Core.Auth;
 using VinaCore.Core.Copilot;
 
+JwtSecurityTokenHandler.DefaultMapInboundClaims = false;
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 FleetObs.ConfigureLogger("miniinsurance");
+InsurancePdfWriter.EnsureFontResolver();
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Host.UseSerilog();
@@ -26,7 +32,34 @@ builder.Services.AddScoped<IInsuranceService, InsuranceService>();
 builder.Services.AddScoped<IEnterpriseInsuranceService, EnterpriseInsuranceService>();
 builder.Services.AddSingleton<IInsuranceExportService, InsuranceExportService>();
 builder.Services.AddHostedService<PolicyExpiryHostedService>();
-builder.Services.AddAuthentication();
+builder.Services.AddHttpClient();
+
+var ssoAuthority = Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso.onrender.com";
+var ssoClientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? "service-secret-demo";
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
+{
+    o.Authority = ssoAuthority;
+    o.RequireHttpsMetadata = ssoAuthority.StartsWith("https");
+    o.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true,
+        ValidIssuer = ssoAuthority,
+        ValidateAudience = false,
+        ValidateLifetime = true,
+        NameClaimType = "name",
+        RoleClaimType = "role"
+    };
+    o.Events = new JwtBearerEvents
+    {
+        OnMessageReceived = ctx =>
+        {
+            if (string.IsNullOrEmpty(ctx.Token) && ctx.Request.Cookies.TryGetValue("vc_access_token", out var cookieToken))
+                ctx.Token = cookieToken;
+            return Task.CompletedTask;
+        }
+    };
+});
+builder.Services.AddAuthorization();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<IVinaCopilotTool, CalculateInsurancePremiumTool>();
 builder.Services.AddSingleton<IVinaCopilotTool, ListExpiringPolicies30dTool>();
@@ -69,7 +102,7 @@ builder.Services.AddControllers();
 var app = builder.Build();
 var fwdOpts = new ForwardedHeadersOptions
 {
-    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost
 };
 fwdOpts.KnownNetworks.Clear();
 fwdOpts.KnownProxies.Clear();
@@ -142,6 +175,7 @@ app.Use(async (ctx, next) =>
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseAuthentication();
+app.UseAuthorization();
 app.MapGet("/healthz", () => "ok");
 app.MapGet("/favicon.ico", () =>
 {
@@ -258,6 +292,11 @@ app.MapPost("/api/orgs/register", async (RegisterOrgDto dto, AppDbContext db) =>
     return Results.Ok(new { orgId = org.Id, apiKey = org.ApiKey, name = org.Name, code = org.Code });
 });
 
+app.MapVinaSsoAuthEndpoints(o =>
+{
+    o.Authority = ssoAuthority;
+    o.LegacyPasswordClientSecret = ssoClientSecret;
+});
 app.MapControllers();
 app.UseVinaCorePlatform();
 app.MapFallbackToFile("index.html");

@@ -113,8 +113,14 @@ public sealed class InsurancePdfWriter : IDisposable
         lock (FontLock)
         {
             if (_fontResolverInitialized) return;
-            if (GlobalFontSettings.FontResolver is not SystemTrueTypeFontResolver)
+            try
+            {
                 GlobalFontSettings.FontResolver = new SystemTrueTypeFontResolver();
+            }
+            catch (InvalidOperationException)
+            {
+                // Font resolver already locked by host process or sibling PdfSharpCore writer.
+            }
             _fontResolverInitialized = true;
         }
     }

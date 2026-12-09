@@ -1,6 +1,7 @@
-import React from 'react'
+import React, { useEffect, useRef } from 'react'
 import { api } from '../api'
 import { Icon } from './EnterprisePrimitives'
+import { useVinaPageExport } from '../vinacore-ui/index.js'
 
 export function Badge({ text, css }) {
   return <span className={`badge ${css || 'secondary'}`}>{text}</span>
@@ -27,9 +28,17 @@ export function Toast({ toast, onClose }) {
 }
 
 export function Drawer({ title, onClose, foot, children }) {
+  const downOnBackdrop = useRef(false)
   return (
-    <div className="drawer-bg" onClick={onClose}>
-      <aside className="drawer" role="dialog" onClick={e => e.stopPropagation()}>
+    <div
+      className="drawer-bg"
+      onMouseDown={e => { downOnBackdrop.current = e.target === e.currentTarget }}
+      onClick={e => {
+        if (downOnBackdrop.current && e.target === e.currentTarget) onClose()
+        downOnBackdrop.current = false
+      }}
+    >
+      <aside className="drawer" role="dialog">
         <div className="drawer-head">
           <h2>{title}</h2>
           <button type="button" className="btn xs gray" onClick={onClose}>Đóng</button>
@@ -42,9 +51,17 @@ export function Drawer({ title, onClose, foot, children }) {
 }
 
 export function Modal({ title, onClose, foot, children, top = false }) {
+  const downOnBackdrop = useRef(false)
   return (
-    <div className={`modal-bg ${top ? 'top' : ''}`} onClick={onClose}>
-      <div className="modal" onClick={e => e.stopPropagation()}>
+    <div
+      className={`modal-bg ${top ? 'top' : ''}`}
+      onMouseDown={e => { downOnBackdrop.current = e.target === e.currentTarget }}
+      onClick={e => {
+        if (downOnBackdrop.current && e.target === e.currentTarget) onClose()
+        downOnBackdrop.current = false
+      }}
+    >
+      <div className="modal">
         <div className="modal-head">
           <h2>{title}</h2>
           <button type="button" className="btn xs gray" onClick={onClose}>Đóng</button>
@@ -69,8 +86,11 @@ export function ConfirmModal({ title, message, confirmText = 'Xác nhận xóa',
 }
 
 export function ExportToolbar({ title, subtitle, onNotify, onExcel, onPdf, children }) {
-  const runExcel = () => (onExcel ? onExcel() : api.exportWorkbook()).catch(e => onNotify?.(false, e.message))
-  const runPdf = () => (onPdf ? onPdf() : api.exportSummaryPdf()).catch(e => onNotify?.(false, e.message))
+  useVinaPageExport({
+    title: title || 'Báo cáo MiniInsurance',
+    onExportExcel: onExcel || (() => api.exportWorkbook()),
+    onExportPdf: onPdf || (() => api.exportSummaryPdf())
+  }, [title, onExcel, onPdf])
 
   return (
     <div className="sub-toolbar">
@@ -78,15 +98,7 @@ export function ExportToolbar({ title, subtitle, onNotify, onExcel, onPdf, child
         {title && <strong style={{ fontSize: 14 }}>{title}</strong>}
         {subtitle && <span className="muted" style={{ marginLeft: title ? 8 : 0 }}>{subtitle}</span>}
       </div>
-      <div className="row">
-        {children}
-        <button type="button" className="btn ghost sm" onClick={runExcel}>
-          <Icon name="fileCheck" size={14} /><span>Xuất Excel (.xlsx)</span>
-        </button>
-        <button type="button" className="btn ghost sm" onClick={runPdf}>
-          <Icon name="printer" size={14} /><span>In / Tải PDF</span>
-        </button>
-      </div>
+      {children && <div className="row">{children}</div>}
     </div>
   )
 }

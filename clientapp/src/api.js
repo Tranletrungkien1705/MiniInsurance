@@ -186,7 +186,36 @@ export const api = {
   exportPolicyCertificate: (id, code) => downloadBlob(`/export/policies/${id}/certificate.pdf`, `GiayChungNhan_${code || id}.pdf`),
   exportClaimAssessment: (id, code) => downloadBlob(`/export/claims/${id}/assessment.pdf`, `BienBanGiamDinh_${code || id}.pdf`),
   exportCommissionLossRatioWorkbook: (params) => downloadBlob(`/export/commission-loss-ratio.xlsx${buildQs(params)}`, 'MiniInsurance_BI_HoaHong_LossRatio.xlsx'),
-  exportCommissionLossRatioPdf: (params) => downloadBlob(`/export/commission-loss-ratio.pdf${buildQs(params)}`, 'MiniInsurance_BI_HoaHong_LossRatio.pdf')
+  exportCommissionLossRatioPdf: (params) => downloadBlob(`/export/commission-loss-ratio.pdf${buildQs(params)}`, 'MiniInsurance_BI_HoaHong_LossRatio.pdf'),
+  exportCurrentTable: (kind, title, columns, rows, sheetName) => {
+    const slug = String(title || 'miniinsurance-export')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '')
+    const path = kind === 'xlsx' ? '/export/table.xlsx' : '/export/table.pdf'
+    const orgKey = getOrgKey()
+    const headers = { 'Content-Type': 'application/json', ...(orgKey ? { 'X-Api-Key': orgKey } : {}) }
+    return fetch(base + path, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers,
+      body: JSON.stringify({ title, columns, rows, sheetName })
+    }).then(async (res) => {
+      if (!res.ok) throw new Error(`Xuất tệp thất bại (${res.status})`)
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `${slug || 'miniinsurance-export'}.${kind}`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    })
+  }
 }
 
 export const fmtMoney = (n) => Number(n ?? 0).toLocaleString('vi-VN') + ' ₫'

@@ -84,6 +84,19 @@ export function EndorsementsPage({ notify }) {
         title="Quản lý Sửa đổi Bổ sung Hợp đồng (Endorsements / SĐBS)"
         subtitle="Đổi biển số xe mới, sang tên chủ xe, điều chỉnh STBH (+/- pro-rata) & Ngân hàng thụ hưởng"
         onNotify={notify}
+        onExcel={() => api.exportCurrentTable(
+          'xlsx',
+          'Danh sách Phụ lục Sửa đổi Bổ sung Hợp đồng (SĐBS)',
+          ['Mã SĐBS', 'Số HĐ', 'Khách hàng', 'Biển số', 'Loại sửa đổi', 'Trước SĐBS', 'Sau SĐBS', 'Phí chênh lệch', 'Hiệu lực', 'Trạng thái'],
+          (paged.items || []).map(e => [e.code, e.policyCode, e.customerName, e.vehiclePlate, e.endorsementType, e.beforeSummary, e.afterSummary, Number(e.deltaPremium || 0), fmtDate(e.effectiveDate), e.status]),
+          'PhuLucSDBS'
+        )}
+        onPdf={() => api.exportCurrentTable(
+          'pdf',
+          'DANH SÁCH PHỤ LỤC SỬA ĐỔI BỔ SUNG HỢP ĐỒNG (SĐBS)',
+          ['Mã SĐBS', 'Hợp đồng', 'Khách hàng', 'Loại sửa đổi', 'Sau SĐBS', 'Phí chênh', 'Hiệu lực', 'Trạng thái'],
+          (paged.items || []).map(e => [e.code, `${e.policyCode} (${e.vehiclePlate})`, e.customerName, e.endorsementType, e.afterSummary, fmtMoney(e.deltaPremium), fmtDate(e.effectiveDate), e.status])
+        )}
       />
 
       <div className="card" style={{ padding: 0 }}>

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { api, fmtMoney, getOrgKey, setOrgKey } from './api'
 import { CommandPalette, EnterpriseBarChart, EnterpriseDonutChart, Icon } from './components/EnterprisePrimitives'
@@ -6,7 +6,7 @@ import { Tt78XmlModal } from './components/Tt78XmlModal'
 import { Badge, Flash, Toast } from './components/UiShared'
 import { VinaCopilotDrawer } from './vinacore-ui/components/VinaCopilotDrawer.jsx'
 import { VinaConsentCheckbox, submitVinaConsent } from './vinacore-ui/components/VinaConsentCheckbox.jsx'
-import { VinaWorkflowMap } from './vinacore-ui/index.js'
+import { VinaPageExportProvider, VinaWorkflowMap, useVinaPageExport, useVinaPageExportContext } from './vinacore-ui/index.js'
 import { ClaimsPage } from './pages/ClaimsPage'
 import { EndorsementsPage } from './pages/EndorsementsPage'
 import { FinancePage } from './pages/FinancePage'
@@ -93,6 +93,14 @@ function Dashboard({ notify }) {
     api.policies().then(r => setPolicies(Array.isArray(r.data) ? r.data : r.data.items || [])).catch(() => {})
   }
   useEffect(() => { load() }, [])
+
+  useVinaPageExport({
+    screenKey: 'ins-dashboard',
+    title: 'Bảng điều hành Bảo hiểm MiniInsurance',
+    onExportExcel: () => api.exportWorkbook(),
+    onExportPdf: () => api.exportSummaryPdf()
+  })
+
   if (!d) return <div className="card"><span className="muted">Đang tải dữ liệu...</span></div>
 
   const byStatus = [
@@ -268,6 +276,14 @@ function Dashboard({ notify }) {
 }
 
 export default function App() {
+  return (
+    <VinaPageExportProvider>
+      <AppShell />
+    </VinaPageExportProvider>
+  )
+}
+
+function AppShell() {
   const loc = useLocation()
   const nav = useNavigate()
   const [collapsed, setCollapsed] = useState(false)
@@ -287,11 +303,55 @@ export default function App() {
   const [toast, setToast] = useState(null)
   const [orgs, setOrgs] = useState([])
   const [orgVersion, setOrgVersion] = useState(0)
+  const [session, setSession] = useState({
+    authenticated: false,
+    checked: false,
+    name: null,
+    email: null,
+    tenant: null,
+    roles: [],
+    ssoLoginUrl: '/api/auth/sso/login',
+    ssoRegisterUrl: 'https://minisso.onrender.com/register',
+    ssoPortalUrl: 'https://minisso.onrender.com/portal'
+  })
+  const consentDownOnBackdrop = useRef(false)
+  const { exportConfig } = useVinaPageExportContext()
 
   const notify = useCallback((ok, text) => {
     setToast({ ok, text })
     setTimeout(() => setToast(t => (t && t.text === text ? null : t)), 4200)
   }, [])
+
+  const fetchSession = useCallback(async () => {
+    try {
+      const r = await fetch('/api/auth/session', { credentials: 'same-origin' })
+      if (r.ok) {
+        const data = await r.json()
+        setSession(prev => ({ ...prev, ...data, checked: true }))
+        return
+      }
+    } catch { /* ignore */ }
+    setSession(prev => ({ ...prev, checked: true }))
+  }, [])
+
+  useEffect(() => { fetchSession() }, [fetchSession])
+
+  const startSsoLogin = useCallback(() => {
+    const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`
+    const base = session?.ssoLoginUrl || '/api/auth/sso/login'
+    window.location.assign(`${base}?returnTo=${encodeURIComponent(returnTo)}`)
+  }, [session?.ssoLoginUrl])
+
+  const handleLogout = async () => {
+    let ssoLogoutUrl = null
+    try {
+      const res = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' })
+      const data = await res.json().catch(() => ({}))
+      ssoLogoutUrl = data?.ssoLogoutUrl || null
+    } catch { /* ignore */ }
+    setSession(prev => ({ ...prev, authenticated: false, name: null, email: null, tenant: null, roles: [] }))
+    if (ssoLogoutUrl) window.location.assign(ssoLogoutUrl)
+  }
 
   const loadOrgs = useCallback(() => {
     api.orgs().then(r => {
@@ -318,8 +378,12 @@ export default function App() {
     setExporting(true)
     setTopErr('')
     try {
-      await api.exportWorkbook()
-      notify(true, 'Đã tải xuống file Excel Bảo hiểm (.xlsx).')
+      if (typeof exportConfig?.onExportExcel === 'function') {
+        await exportConfig.onExportExcel()
+      } else {
+        await api.exportWorkbook()
+      }
+      notify(true, `Đã tải xuống Excel (.xlsx): ${exportConfig?.title || 'MiniInsurance'}.`)
     } catch (e) {
       setTopErr(e.message || 'Không thể xuất Excel.')
       notify(false, e.message || 'Không thể xuất Excel.')
@@ -332,8 +396,12 @@ export default function App() {
     setExportingPdf(true)
     setTopErr('')
     try {
-      await api.exportSummaryPdf()
-      notify(true, 'Đã tải xuống báo cáo PDF Bảo hiểm.')
+      if (typeof exportConfig?.onExportPdf === 'function') {
+        await exportConfig.onExportPdf()
+      } else {
+        await api.exportSummaryPdf()
+      }
+      notify(true, `Đã tải xuống PDF (.pdf): ${exportConfig?.title || 'MiniInsurance'}.`)
     } catch (e) {
       setTopErr(e.message || 'Không thể xuất PDF.')
       notify(false, e.message || 'Không thể xuất PDF.')
@@ -391,13 +459,11 @@ export default function App() {
             </div>
           </NavLink>
         </div>
-        <nav className="vc-top-tabs">
-          {MODULES.map(m => (
-            <button key={m.key} type="button" className={`vc-top-tab ${activeMod.key === m.key ? 'active' : ''}`} onClick={() => { setNavQ(''); nav(m.defaultTo) }}>
-              <Icon name={m.icon} size={14} /><span>{m.label}</span>
-            </button>
-          ))}
-        </nav>
+        <div className="vc-top-context">
+          <span>{activeMod.label}</span>
+          <span style={{ opacity: 0.45 }}>/</span>
+          <strong>{activeItem.label}</strong>
+        </div>
         <div className="vc-top-right">
           {orgs.length > 0 && (
             <select
@@ -409,21 +475,49 @@ export default function App() {
               {orgs.map(o => <option key={o.id} value={o.apiKey}>{o.name}</option>)}
             </select>
           )}
-          <button type="button" className="vc-top-btn" disabled={exporting} onClick={handleExportWorkbook}>
+          <button
+            type="button"
+            className="vc-top-btn"
+            disabled={exporting}
+            onClick={handleExportWorkbook}
+            title={`Xuất Excel (.xlsx) · ${exportConfig?.title || activeItem.label}`}
+          >
             <Icon name="fileCheck" size={14} /><span>{exporting ? 'Đang xuất...' : 'Xuất Excel (.xlsx)'}</span>
           </button>
-          <button type="button" className="vc-top-btn" disabled={exportingPdf} onClick={handleExportPdf}>
+          <button
+            type="button"
+            className="vc-top-btn"
+            disabled={exportingPdf}
+            onClick={handleExportPdf}
+            title={`In / Tải PDF · ${exportConfig?.title || activeItem.label}`}
+          >
             <Icon name="printer" size={14} /><span>{exportingPdf ? 'Đang tạo...' : 'In / Tải PDF'}</span>
           </button>
           <button type="button" className="vc-top-btn" onClick={() => setXmlOpen(true)}>
             <Icon name="fileCheck" size={14} /><span>XML TT78 / Hilo</span>
           </button>
-          <button type="button" className="vc-top-btn" onClick={() => setConsentOpen(true)}>
-            <span>NĐ 13/2023</span>
-          </button>
           <button type="button" className="vc-top-btn" onClick={() => setCmdOpen(true)}>
             <Icon name="search" size={14} /><span className="vc-kbd">Ctrl+K</span>
           </button>
+          {session.authenticated ? (
+            <>
+              <span className="vc-top-btn" style={{ cursor: 'default' }}>
+                {session.tenant ? `[${session.tenant}] ` : ''}{session.name || session.email || 'Tài khoản'}
+              </span>
+              <button type="button" className="vc-top-btn" onClick={handleLogout}>
+                Đăng xuất
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="vc-top-btn" onClick={startSsoLogin}>
+                Đăng nhập MiniSSO
+              </button>
+              <a href={session.ssoRegisterUrl || 'https://minisso.onrender.com/register'} className="vc-top-btn">
+                Đăng ký
+              </a>
+            </>
+          )}
         </div>
       </header>
 
@@ -463,7 +557,8 @@ export default function App() {
             <div className="breadcrumb"><span>{activeMod.label}</span><span>/</span><strong>{activeItem.label}</strong></div>
             <div className="row">
               {currentOrg && <Badge text={`Tổ chức: ${currentOrg.name}`} css="primary" />}
-              <a className="btn ghost xs" href="https://minisso.onrender.com/portal" target="_blank" rel="noreferrer">Portal ↗</a>
+              <button type="button" className="btn ghost xs" onClick={() => setConsentOpen(true)} title="Quyền riêng tư tự nguyện NĐ 13/2023">NĐ 13/2023</button>
+              <a className="btn ghost xs" href={session.ssoPortalUrl || 'https://minisso.onrender.com/portal'} target="_blank" rel="noreferrer">Portal ↗</a>
             </div>
           </div>
           <div className="content-body">
@@ -488,8 +583,17 @@ export default function App() {
       {xmlOpen && <Tt78XmlModal receiptId={0} onClose={() => setXmlOpen(false)} notify={notify} />}
 
       {consentOpen && (
-        <div className="vc-modal-backdrop" role="dialog" aria-modal="true" onClick={() => setConsentOpen(false)}>
-          <div className="vc-modal" onClick={e => e.stopPropagation()}>
+        <div
+          className="vc-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onMouseDown={(e) => { consentDownOnBackdrop.current = e.target === e.currentTarget }}
+          onClick={(e) => {
+            if (consentDownOnBackdrop.current && e.target === e.currentTarget) setConsentOpen(false)
+            consentDownOnBackdrop.current = false
+          }}
+        >
+          <div className="vc-modal">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <h3 style={{ margin: 0, fontSize: 16 }}>Đồng thuận Dữ liệu Cá nhân NĐ 13/2023</h3>
               <button type="button" className="vc-btn" onClick={() => setConsentOpen(false)}>Đóng</button>
@@ -545,6 +649,7 @@ export default function App() {
         botName="InsuranceCopilot"
         roleLabel="Tư vấn BH · Giám định viên"
         providerLabel="Gemini 3.5 Flash · Hybrid AI"
+        ssoLoginUrl="/api/auth/sso/login"
         suggestedPrompts={[
           'Tính phí bảo hiểm vật chất xe 850 triệu có thủy kích',
           'Danh sách hợp đồng sắp hết hạn tái tục 30 ngày',

@@ -134,6 +134,19 @@ export function FinancePage({ notify }) {
             title="Bảng kê Đối soát Công nợ Nộp phí Hãng Bảo hiểm (Insurer Bordereaux)"
             subtitle="Tổng thu hộ - Hoa hồng giữ lại = Số tiền ròng chuyển trả Hãng BH"
             onNotify={notify}
+            onExcel={() => api.exportCurrentTable(
+              'xlsx',
+              'Bảng kê Đối soát Công nợ Nộp phí Hãng Bảo hiểm',
+              ['Mã Bảng kê', 'Hãng BH', 'Từ ngày', 'Đến ngày', 'Số HĐ', 'Tổng thu hộ', 'Hoa hồng giữ lại', 'Phải chuyển Hãng', 'Trạng thái'],
+              (bdxPaged.items || []).map(b => [b.code, b.insurerName, fmtDate(b.periodFrom), fmtDate(b.periodTo), b.policyCount, Number(b.totalCollected || 0), Number(b.retainedCommission || 0), Number(b.netPayableToInsurer || 0), b.status]),
+              'Bordereaux'
+            )}
+            onPdf={() => api.exportCurrentTable(
+              'pdf',
+              'BẢNG KÊ ĐỐI SOÁT CÔNG NỢ HÃNG BẢO HIỂM (BORDEREAUX)',
+              ['Mã BK', 'Hãng BH', 'Kỳ đối soát', 'Số HĐ', 'Tổng thu hộ', 'HH giữ lại', 'Phải chuyển Hãng', 'Trạng thái'],
+              (bdxPaged.items || []).map(b => [b.code, b.insurerName, `${fmtDate(b.periodFrom)} - ${fmtDate(b.periodTo)}`, String(b.policyCount), fmtMoney(b.totalCollected), fmtMoney(b.retainedCommission), fmtMoney(b.netPayableToInsurer), b.status])
+            )}
           />
           <div className="card" style={{ padding: 0 }}>
             <div className="table-wrap">

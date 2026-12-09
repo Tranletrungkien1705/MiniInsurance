@@ -302,6 +302,27 @@ export function MastersPage({ notify, resourceProp }) {
         <ExportToolbar
           title={auditTab === 'audit-logs' ? 'Nhật ký Kiểm toán Nghiệp vụ Bất biến (AuditLogs)' : 'Hàng đợi Tích hợp Liên ứng dụng (Showroom / MiniService / TT78)'}
           onNotify={notify}
+          onExcel={() => api.exportCurrentTable(
+            'xlsx',
+            auditTab === 'audit-logs' ? 'Nhật ký Kiểm toán Nghiệp vụ MiniInsurance' : 'Hàng đợi Tích hợp Outbox MiniInsurance',
+            auditTab === 'audit-logs'
+              ? ['Thời gian', 'Đối tượng', 'Mã / ID', 'Hành động', 'Người thực hiện', 'Chi tiết']
+              : ['Thời gian', 'Ứng dụng đích', 'Sự kiện', 'Idempotency Key', 'Trạng thái', 'Kết quả'],
+            (paged.items || []).map(row => auditTab === 'audit-logs'
+              ? [fmtDate(row.createdAt), row.entityName, row.entityId, row.action, `${row.actorName} (${row.actorRole})`, row.summary]
+              : [fmtDate(row.createdAt), row.targetApp, row.eventType, row.idempotencyKey, row.status, row.responseJson || row.payloadJson || '']),
+            auditTab === 'audit-logs' ? 'AuditLogs' : 'IntegrationOutbox'
+          )}
+          onPdf={() => api.exportCurrentTable(
+            'pdf',
+            auditTab === 'audit-logs' ? 'NHẬT KÝ KIỂM TOÁN NGHIỆP VỤ (AUDIT LOGS)' : 'HÀNG ĐỢI TÍCH HỢP LIÊN ỨNG DỤNG (OUTBOX)',
+            auditTab === 'audit-logs'
+              ? ['Thời gian', 'Đối tượng', 'Mã / ID', 'Hành động', 'Người thực hiện', 'Chi tiết']
+              : ['Thời gian', 'Ứng dụng đích', 'Sự kiện', 'Idempotency Key', 'Trạng thái'],
+            (paged.items || []).map(row => auditTab === 'audit-logs'
+              ? [fmtDate(row.createdAt), row.entityName, String(row.entityId), row.action, `${row.actorName} (${row.actorRole})`, row.summary]
+              : [fmtDate(row.createdAt), row.targetApp, row.eventType, row.idempotencyKey, row.status])
+          )}
         />
         <div className="card" style={{ padding: 0 }}>
           <div className="table-wrap">

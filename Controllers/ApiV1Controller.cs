@@ -513,6 +513,26 @@ public class ApiV1Controller(
         return File(bytes, "application/pdf", $"BienBanGiamDinh_{claim.Code}.pdf");
     }
 
+    [HttpPost("export/table.xlsx")]
+    [Produces("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")]
+    public IActionResult ExportTableExcel([FromBody] InsuranceExportTableRequest req)
+    {
+        if (req.Columns is null || req.Columns.Count == 0)
+            return BadRequest(new { error = "Cần danh sách Columns." });
+        var bytes = exportSvc.ExportTableExcel(req);
+        return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"MiniInsurance-Export-{DateTime.Now:yyyyMMdd}.xlsx");
+    }
+
+    [HttpPost("export/table.pdf")]
+    [Produces("application/pdf")]
+    public IActionResult ExportTablePdf([FromBody] InsuranceExportTableRequest req)
+    {
+        if (req.Columns is null || req.Columns.Count == 0)
+            return BadRequest(new { error = "Cần danh sách Columns." });
+        var bytes = exportSvc.ExportTablePdf(req);
+        return File(bytes, "application/pdf", $"MiniInsurance-Export-{DateTime.Now:yyyyMMdd}.pdf");
+    }
+
     private static string UwText(UnderwritingStatus uw) => uw switch
     {
         UnderwritingStatus.Approved => "Đã duyệt TĐ",

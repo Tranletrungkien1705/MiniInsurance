@@ -60,17 +60,12 @@ body {
 .vc-brand-name { font-size: 14.5px; font-weight: 800; line-height: 1.15; }
 .vc-brand-sub { font-size: 10px; color: rgba(255,255,255,0.82); font-weight: 500; }
 
-.vc-top-tabs { display: flex; align-items: stretch; gap: 2px; height: 100%; overflow-x: auto; flex: 1; min-width: 0; padding: 0 4px; scrollbar-width: none; }
-.vc-top-tabs::-webkit-scrollbar { display: none; }
-.vc-top-tab {
-  border: none; background: transparent; color: rgba(255,255,255,0.88);
-  padding: 0 8px; font-family: inherit; font-size: 12.2px; font-weight: 600;
-  cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
-  position: relative; transition: color .14s, background .14s;
+.vc-top-context {
+  display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0;
+  padding: 0 10px; overflow: hidden; font-size: 12.5px; color: rgba(255,255,255,0.78);
 }
-.vc-top-tab:hover { color: #fff; background: rgba(255,255,255,0.12); }
-.vc-top-tab.active { color: #fff; font-weight: 700; background: rgba(255,255,255,0.1); }
-.vc-top-tab.active::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: 0; height: 3px; background: #fff; border-radius: 3px 3px 0 0; }
+.vc-top-context span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vc-top-context strong { color: #fff; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .vc-top-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
 .vc-top-btn {
@@ -231,7 +226,7 @@ tbody tr.alert-row:hover { background: #fee2e2; }
 /* Mobile & Tablet Responsive (<= 1024px, <= 768px, <= 480px) */
 @media (max-width: 1024px) {
   .vc-mobile-toggle { display: inline-flex; }
-  .vc-top-tabs { display: none; }
+  .vc-top-context { display: none; }
   .vc-collapse-btn { display: none; }
   .vc-mobile-only { display: inline-flex; }
   .vc-sidebar {
