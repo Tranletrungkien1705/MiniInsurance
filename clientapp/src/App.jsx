@@ -286,7 +286,14 @@ export default function App() {
 function AppShell() {
   const loc = useLocation()
   const nav = useNavigate()
-  const [collapsed, setCollapsed] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [ssoError, setSsoError] = useState(() => {
+    try { return new URLSearchParams(window.location.search).get('sso_error') || '' } catch { return '' }
+  })
+  const [openGroups, setOpenGroups] = useState(() => {
+    const g = SIDEBAR_GROUPS.find(x => x.items.some(it => it.path === loc.pathname)) || SIDEBAR_GROUPS[0]
+    return [g.group]
+  })
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [navQ, setNavQ] = useState('')
   const [cmdOpen, setCmdOpen] = useState(false)
@@ -342,6 +349,22 @@ function AppShell() {
     window.location.assign(`${base}?returnTo=${encodeURIComponent(returnTo)}`)
   }, [session?.ssoLoginUrl])
 
+  useEffect(() => {
+    if (!ssoError) return
+    try {
+      const url = new URL(window.location.href)
+      url.searchParams.delete('sso_error')
+      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`)
+    } catch { /* ignore */ }
+  }, [ssoError])
+
+  useEffect(() => {
+    if (session.checked && !session.authenticated && !ssoError) {
+      const returnTo = window.location.pathname + window.location.search
+      window.location.assign(`${session?.ssoLoginUrl || '/api/auth/sso/login'}?returnTo=${encodeURIComponent(returnTo)}`)
+    }
+  }, [session.checked, session.authenticated, session?.ssoLoginUrl, ssoError])
+
   const handleLogout = async () => {
     let ssoLogoutUrl = null
     try {
@@ -378,11 +401,8 @@ function AppShell() {
     setExporting(true)
     setTopErr('')
     try {
-      if (typeof exportConfig?.onExportExcel === 'function') {
-        await exportConfig.onExportExcel()
-      } else {
-        await api.exportWorkbook()
-      }
+      if (typeof exportConfig?.onExportExcel !== 'function') return
+      await exportConfig.onExportExcel()
       notify(true, `Đã tải xuống Excel (.xlsx): ${exportConfig?.title || 'MiniInsurance'}.`)
     } catch (e) {
       setTopErr(e.message || 'Không thể xuất Excel.')
@@ -396,11 +416,8 @@ function AppShell() {
     setExportingPdf(true)
     setTopErr('')
     try {
-      if (typeof exportConfig?.onExportPdf === 'function') {
-        await exportConfig.onExportPdf()
-      } else {
-        await api.exportSummaryPdf()
-      }
+      if (typeof exportConfig?.onExportPdf !== 'function') return
+      await exportConfig.onExportPdf()
       notify(true, `Đã tải xuống PDF (.pdf): ${exportConfig?.title || 'MiniInsurance'}.`)
     } catch (e) {
       setTopErr(e.message || 'Không thể xuất PDF.')
@@ -423,6 +440,15 @@ function AppShell() {
   }, [loc.pathname])
 
   useEffect(() => {
+    const g = SIDEBAR_GROUPS.find(x => x.items.some(it => it.path === loc.pathname))
+    if (g) setOpenGroups(prev => (prev.includes(g.group) ? prev : [...prev, g.group]))
+  }, [loc.pathname])
+
+  useEffect(() => {
+    if (navQ.trim()) setOpenGroups(SIDEBAR_GROUPS.map(g => g.group))
+  }, [navQ])
+
+  useEffect(() => {
     const onKey = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setCmdOpen(v => !v) }
       else if (e.key === 'Escape') { setCmdOpen(false); setMobileNavOpen(false) }
@@ -438,6 +464,34 @@ function AppShell() {
   const currentOrg = orgs.find(o => o.isCurrent) || orgs[0]
   const qLower = navQ.trim().toLowerCase()
 
+  const NO_EXPORT_PATHS = ['/orgs']
+  const exportAllowed = !NO_EXPORT_PATHS.some(p => loc.pathname === p || loc.pathname.startsWith(`${p}/`))
+  const hasExcel = exportAllowed && typeof exportConfig?.onExportExcel === 'function'
+  const hasPdf = exportAllowed && typeof exportConfig?.onExportPdf === 'function'
+
+  if (!session.checked || (!session.authenticated && !ssoError)) {
+    return (
+      <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#0f172a', color: '#e2e8f0', padding: 24, textAlign: 'center' }}>
+        <div>Đang đồng bộ phiên đăng nhập tập trung MiniSSO...</div>
+      </div>
+    )
+  }
+
+  if (!session.authenticated) {
+    return (
+      <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#0f172a', padding: 24 }}>
+        <div className="card" style={{ maxWidth: 420, width: '100%', textAlign: 'center', marginBottom: 0 }}>
+          <h3 className="card-title" style={{ marginBottom: 8 }}>MiniInsurance</h3>
+          <p className="muted" style={{ marginBottom: 14 }}>Phiên đăng nhập MiniSSO chưa hợp lệ ({ssoError}). Vui lòng đăng nhập lại.</p>
+          <div style={{ display: 'grid', gap: 10 }}>
+            <button type="button" className="btn" onClick={startSsoLogin}>Đăng nhập tập trung qua MiniSSO</button>
+            <a href="https://minisso.onrender.com/register" style={{ color: 'var(--brand)', fontWeight: 600 }}>Đăng ký tài khoản mới</a>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="vc-shell">
       <header className="vc-topbar">
@@ -450,6 +504,15 @@ function AppShell() {
             aria-expanded={mobileNavOpen}
           >
             {mobileNavOpen ? '✕' : '☰'}
+          </button>
+          <button
+            type="button"
+            className="vc-desktop-toggle"
+            onClick={() => setSidebarCollapsed(v => !v)}
+            aria-label="Thu gọn / mở rộng menu"
+            aria-pressed={sidebarCollapsed}
+          >
+            {sidebarCollapsed ? '☰' : '⇄'}
           </button>
           <NavLink to="/" className="vc-brand">
             <div className="vc-brand-mark">MI</div>
@@ -475,58 +538,24 @@ function AppShell() {
               {orgs.map(o => <option key={o.id} value={o.apiKey}>{o.name}</option>)}
             </select>
           )}
-          <button
-            type="button"
-            className="vc-top-btn"
-            disabled={exporting}
-            onClick={handleExportWorkbook}
-            title={`Xuất Excel (.xlsx) · ${exportConfig?.title || activeItem.label}`}
-          >
-            <Icon name="fileCheck" size={14} /><span>{exporting ? 'Đang xuất...' : 'Xuất Excel (.xlsx)'}</span>
-          </button>
-          <button
-            type="button"
-            className="vc-top-btn"
-            disabled={exportingPdf}
-            onClick={handleExportPdf}
-            title={`In / Tải PDF · ${exportConfig?.title || activeItem.label}`}
-          >
-            <Icon name="printer" size={14} /><span>{exportingPdf ? 'Đang tạo...' : 'In / Tải PDF'}</span>
-          </button>
-          <button type="button" className="vc-top-btn" onClick={() => setXmlOpen(true)}>
-            <Icon name="fileCheck" size={14} /><span>XML TT78 / Hilo</span>
-          </button>
           <button type="button" className="vc-top-btn" onClick={() => setCmdOpen(true)}>
             <Icon name="search" size={14} /><span className="vc-kbd">Ctrl+K</span>
           </button>
-          {session.authenticated ? (
-            <>
-              <span className="vc-top-btn" style={{ cursor: 'default' }}>
-                {session.tenant ? `[${session.tenant}] ` : ''}{session.name || session.email || 'Tài khoản'}
-              </span>
-              <button type="button" className="vc-top-btn" onClick={handleLogout}>
-                Đăng xuất
-              </button>
-            </>
-          ) : (
-            <>
-              <button type="button" className="vc-top-btn" onClick={startSsoLogin}>
-                Đăng nhập MiniSSO
-              </button>
-              <a href={session.ssoRegisterUrl || 'https://minisso.onrender.com/register'} className="vc-top-btn">
-                Đăng ký
-              </a>
-            </>
-          )}
+          <span className="vc-top-btn" style={{ cursor: 'default' }}>
+            {session.tenant ? `[${session.tenant}] ` : ''}{session.name || session.email || 'Tài khoản'}
+          </span>
+          <button type="button" className="vc-top-btn" onClick={handleLogout}>
+            Đăng xuất
+          </button>
         </div>
       </header>
 
       <div className="vc-body">
         {mobileNavOpen && <div className="vc-mobile-backdrop mobile-nav-backdrop" onClick={() => setMobileNavOpen(false)} aria-hidden="true" />}
-        <aside className={`vc-sidebar ${collapsed ? 'collapsed' : ''} ${mobileNavOpen ? 'mobile-open' : ''}`}>
+        <aside className={`vc-sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${mobileNavOpen ? 'mobile-open' : ''}`}>
           <div className="vc-sidebar-head">
             <span className="vc-sidebar-title">Nghiệp vụ &amp; Master Data</span>
-            <button type="button" className="vc-collapse-btn" onClick={() => setCollapsed(v => !v)}>⇄</button>
+            <button type="button" className="vc-collapse-btn" onClick={() => setSidebarCollapsed(v => !v)}>{sidebarCollapsed ? '☰' : '⇄'}</button>
             <button type="button" className="btn xs gray vc-mobile-only" onClick={() => setMobileNavOpen(false)} aria-label="Đóng menu">✕</button>
           </div>
           <div className="vc-sidebar-search"><input placeholder="Lọc chức năng / Master..." value={navQ} onChange={e => setNavQ(e.target.value)} /></div>
@@ -534,10 +563,19 @@ function AppShell() {
             {SIDEBAR_GROUPS.map(grp => {
               const items = grp.items.filter(it => !qLower || it.label.toLowerCase().includes(qLower))
               if (items.length === 0) return null
+              const isOpen = !!qLower || openGroups.includes(grp.group)
               return (
                 <div key={grp.group} style={{ marginBottom: 8 }}>
-                  {!collapsed && <div className="vc-nav-group" style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)', padding: '8px 10px 3px' }}>{grp.group}</div>}
-                  {items.map(it => (
+                  <button
+                    type="button"
+                    className="vc-nav-group"
+                    aria-expanded={isOpen}
+                    onClick={() => setOpenGroups(prev => (prev.includes(grp.group) ? prev.filter(x => x !== grp.group) : [...prev, grp.group]))}
+                  >
+                    <span>{grp.group}</span>
+                    <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
+                  </button>
+                  {isOpen && items.map(it => (
                     <NavLink key={it.path} to={it.path} end={it.path === '/'} className={({ isActive }) => `vc-sublink ${isActive ? 'active' : ''}`}>
                       <Icon name={it.icon} size={15} /><span>{it.label}</span>
                     </NavLink>
@@ -556,6 +594,21 @@ function AppShell() {
           <div className="vc-subbar">
             <div className="breadcrumb"><span>{activeMod.label}</span><span>/</span><strong>{activeItem.label}</strong></div>
             <div className="row">
+              {hasExcel && (
+                <button type="button" className="btn ghost xs" disabled={exporting} onClick={handleExportWorkbook} title={`Xuất Excel (.xlsx) · ${exportConfig?.title || activeItem.label}`}>
+                  <Icon name="fileCheck" size={13} /><span>{exporting ? 'Đang xuất...' : 'Xuất Excel (.xlsx)'}</span>
+                </button>
+              )}
+              {hasPdf && (
+                <button type="button" className="btn ghost xs" disabled={exportingPdf} onClick={handleExportPdf} title={`In / Tải PDF · ${exportConfig?.title || activeItem.label}`}>
+                  <Icon name="printer" size={13} /><span>{exportingPdf ? 'Đang tạo...' : 'In / Tải PDF'}</span>
+                </button>
+              )}
+              {(hasExcel || hasPdf) && (
+                <button type="button" className="btn ghost xs" onClick={() => setXmlOpen(true)}>
+                  <Icon name="fileCheck" size={13} /><span>XML TT78 / Hilo</span>
+                </button>
+              )}
               {currentOrg && <Badge text={`Tổ chức: ${currentOrg.name}`} css="primary" />}
               <button type="button" className="btn ghost xs" onClick={() => setConsentOpen(true)} title="Quyền riêng tư tự nguyện NĐ 13/2023">NĐ 13/2023</button>
               <a className="btn ghost xs" href={session.ssoPortalUrl || 'https://minisso.onrender.com/portal'} target="_blank" rel="noreferrer">Portal ↗</a>
