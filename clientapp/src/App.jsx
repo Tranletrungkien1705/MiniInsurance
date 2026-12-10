@@ -6,7 +6,7 @@ import { Tt78XmlModal } from './components/Tt78XmlModal'
 import { Badge, Flash, Toast } from './components/UiShared'
 import { VinaCopilotDrawer } from './vinacore-ui/components/VinaCopilotDrawer.jsx'
 import { VinaConsentCheckbox, submitVinaConsent } from './vinacore-ui/components/VinaConsentCheckbox.jsx'
-import { VinaPageExportProvider, VinaWorkflowMap, useVinaPageExport, useVinaPageExportContext } from './vinacore-ui/index.js'
+import { VinaAppRail, VinaPageExportProvider, VinaWorkflowMap, useVinaPageExport, useVinaPageExportContext } from './vinacore-ui/index.js'
 import { ClaimsPage } from './pages/ClaimsPage'
 import { EndorsementsPage } from './pages/EndorsementsPage'
 import { FinancePage } from './pages/FinancePage'
@@ -493,7 +493,9 @@ function AppShell() {
   }
 
   return (
-    <div className="vc-shell">
+    <div style={{ display: 'flex', flexDirection: 'row', width: '100%' }}>
+    <VinaAppRail activeKey="DMS" />
+    <div className="vc-shell" style={{ flex: 1, minWidth: 0 }}>
       <header className="vc-topbar">
         <div className="vc-topbar-left">
           <button
@@ -719,6 +721,7 @@ function AppShell() {
       />
 
       <Toast toast={toast} onClose={() => setToast(null)} />
+    </div>
     </div>
   )
 }
