@@ -47,32 +47,32 @@ const MODULES = [
     { to: '/masters/audit', label: 'Nhật ký Audit & Outbox', icon: 'alert', end: true },
     { to: '/orgs', label: 'Tổ chức / Multi-Tenant', icon: 'building', end: true }
   ]},
-  { key: 'reports', label: 'Báo cáo BI', icon: 'barChart', defaultTo: '/reports', items: [
-    { to: '/reports', label: '8 Báo cáo BI & Pháp lý TT67', icon: 'barChart', end: true }
+  { key: 'reports', label: 'Báo cáo & Phân tích', icon: 'barChart', defaultTo: '/reports', items: [
+    { to: '/reports', label: '8 Báo cáo phân tích & Pháp lý TT67', icon: 'barChart', end: true }
   ]}
 ]
 
 const SIDEBAR_GROUPS = [
-  { group: '1. Tiếp nhận & Định phí (B1–B2)', items: [
+  { group: 'Tiếp nhận & Tính phí', items: [
     { path: '/', label: 'Bảng điều hành Bảo hiểm', icon: 'dashboard' },
     { path: '/masters/customers', label: 'Khách hàng / Chủ xe (KYC)', icon: 'users' },
     { path: '/masters/vehicles', label: 'Phương tiện & Số khung VIN', icon: 'shield' },
     { path: '/quotes', label: 'Báo giá Đa hãng & Định phí NĐ67', icon: 'search' },
     { path: '/masters/tariffs', label: 'Sản phẩm & Biểu phí NĐ67', icon: 'barChart' }
   ]},
-  { group: '2. Thẩm định UW & Tài chính TT78 (B3–B4)', items: [
-    { path: '/policies', label: 'Hợp đồng BH, UW & Cấp đơn', icon: 'shield' },
+  { group: 'Thẩm định & Thu phí', items: [
+    { path: '/policies', label: 'Hợp đồng BH, Thẩm định & Cấp đơn', icon: 'shield' },
     { path: '/finance', label: 'Thu phí, Hoa hồng TT67 & Bordereaux', icon: 'fileCheck' },
     { path: '/masters/commission-schemes', label: 'Biểu Hoa hồng TT67', icon: 'fileCheck' },
     { path: '/masters/riders', label: 'Điều khoản Bổ sung (ĐKBS)', icon: 'fileCheck' }
   ]},
-  { group: '3. Hậu mãi, Bồi thường & BI (B5–B7)', items: [
+  { group: 'Sau bán, Bồi thường & Báo cáo', items: [
     { path: '/endorsements', label: 'Sửa đổi bổ sung (SĐBS)', icon: 'edit' },
     { path: '/renewals', label: 'Hàng đợi Tái tục (30/60N)', icon: 'refresh' },
     { path: '/claims', label: 'Giám định & Chi trả 5 bước', icon: 'alert' },
-    { path: '/reports', label: '8 Báo cáo BI, Loss Ratio & TT67', icon: 'barChart' }
+    { path: '/reports', label: '8 Báo cáo, Tỷ lệ bồi thường & TT67', icon: 'barChart' }
   ]},
-  { group: '4. Danh mục Đối tác & Quản trị', items: [
+  { group: 'Danh mục Đối tác & Quản trị', items: [
     { path: '/insurers', label: 'Công ty Bảo hiểm đối tác', icon: 'users' },
     { path: '/masters/agents', label: 'Tư vấn viên & CCĐL BTC', icon: 'users' },
     { path: '/masters/garages', label: 'Xưởng Gara Bảo lãnh', icon: 'building' },
@@ -176,7 +176,7 @@ function Dashboard({ notify }) {
       stepNo: 6,
       phase: 'approve',
       title: 'Tiếp nhận & Duyệt Bồi thường',
-      subtitle: 'Tiếp nhận FNOL, giám định Gara bảo lãnh, duyệt báo giá & chi trả',
+      subtitle: 'Tiếp nhận hồ sơ bồi thường, giám định Gara bảo lãnh, duyệt báo giá & chi trả',
       role: 'Bồi thường',
       count: d.openClaims,
       countLabel: 'HS mở',
@@ -187,11 +187,11 @@ function Dashboard({ notify }) {
       id: 'ins-b7',
       stepNo: 7,
       phase: 'done',
-      title: 'Bordereau, Loss Ratio & Doanh thu',
+      title: 'Bảng kê, Tỷ lệ bồi thường & Doanh thu',
       subtitle: 'Tổng hợp Bordereaux tái bảo hiểm, tỷ lệ bồi thường & 8 báo cáo TT67',
       role: 'Quản lý',
       count: 8,
-      countLabel: 'báo cáo BI',
+      countLabel: 'báo cáo phân tích',
       status: 'ok',
       route: '/reports'
     }
@@ -201,7 +201,7 @@ function Dashboard({ notify }) {
     <>
       <VinaWorkflowMap
         title="Quy trình Nghiệp vụ Bảo hiểm Ô tô & Bồi thường (7 Bước Đầu – Cuối)"
-        subtitle="Luồng xử lý chuẩn từ KYC Chủ xe/VIN → Định phí NĐ 67 → Thẩm định UW & Cấp đơn → Thu phí & HĐĐT TT78 → SĐBS/Tái tục T-30 → Bồi thường → Bordereau BI."
+        subtitle="Luồng xử lý chuẩn từ KYC Chủ xe/VIN → Định phí NĐ 67 → Thẩm định UW & Cấp đơn → Thu phí & HĐĐT TT78 → SĐBS/Tái tục T-30 → Bồi thường → Báo cáo phân tích."
         steps={insPipelineSteps}
         activeStepId="ins-b1"
         onSelectStep={(step) => step?.route && nav(step.route)}
@@ -221,12 +221,12 @@ function Dashboard({ notify }) {
         <div className="kpi" onClick={() => nav('/claims')}>
           <div className="kpi-top"><span className="kpi-label">Hồ sơ bồi thường mở</span><div className="kpi-icon"><Icon name="alert" /></div></div>
           <div className="kpi-val">{d.openClaims}</div>
-          <div className="kpi-sub">FNOL → Giám định → Báo giá → Chi trả</div>
+          <div className="kpi-sub">Tiếp nhận → Giám định → Báo giá → Chi trả</div>
         </div>
         <div className="kpi" onClick={() => nav('/reports')}>
           <div className="kpi-top"><span className="kpi-label">Phí BH thực thu tháng</span><div className="kpi-icon"><Icon name="barChart" /></div></div>
           <div className="kpi-val" style={{ color: 'var(--ok)' }}>{fmtMoney(d.premiumMonth)}</div>
-          <div className="kpi-sub">Xem 8 Báo cáo BI &amp; Loss Ratio →</div>
+          <div className="kpi-sub">Xem 8 báo cáo &amp; tỷ lệ bồi thường →</div>
         </div>
       </div>
 
@@ -290,10 +290,7 @@ function AppShell() {
   const [ssoError, setSsoError] = useState(() => {
     try { return new URLSearchParams(window.location.search).get('sso_error') || '' } catch { return '' }
   })
-  const [openGroups, setOpenGroups] = useState(() => {
-    const g = SIDEBAR_GROUPS.find(x => x.items.some(it => it.path === loc.pathname)) || SIDEBAR_GROUPS[0]
-    return [g.group]
-  })
+  const [openGroups, setOpenGroups] = useState([]) // mặc định đóng hết
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [navQ, setNavQ] = useState('')
   const [cmdOpen, setCmdOpen] = useState(false)
@@ -437,11 +434,6 @@ function AppShell() {
 
   useEffect(() => {
     setMobileNavOpen(false)
-  }, [loc.pathname])
-
-  useEffect(() => {
-    const g = SIDEBAR_GROUPS.find(x => x.items.some(it => it.path === loc.pathname))
-    if (g) setOpenGroups(prev => (prev.includes(g.group) ? prev : [...prev, g.group]))
   }, [loc.pathname])
 
   useEffect(() => {
@@ -709,9 +701,9 @@ function AppShell() {
           'Tính phí bảo hiểm vật chất xe 850 triệu có thủy kích',
           'Danh sách hợp đồng sắp hết hạn tái tục 30 ngày',
           'Tạo báo giá bảo hiểm cho anh Minh 0905111222 biển số 30K-668.88',
-          'Mở hồ sơ bồi thường FNOL cho xe 30K-888.66'
+          'Mở hồ sơ bồi thường cho xe 30K-888.66'
         ]}
-        welcomeMessage="Xin chào! Tôi là InsuranceCopilot của MiniInsurance. Tôi có thể tính phí Vật chất & TNDS NĐ 67/2023, liệt kê đơn sắp tái tục 30 ngày, lập báo giá hoặc mở hồ sơ bồi thường FNOL."
+        welcomeMessage="Xin chào! Tôi là InsuranceCopilot của MiniInsurance. Tôi có thể tính phí Vật chất & TNDS NĐ 67/2023, liệt kê đơn sắp tái tục 30 ngày, lập báo giá hoặc mở hồ sơ bồi thường."
         onActionConfirmed={(data) => {
           if (data?.entityCode) {
             notify(true, `InsuranceCopilot đã thực thi (${data.entityCode}).`)
