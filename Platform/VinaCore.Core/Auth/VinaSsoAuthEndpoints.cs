@@ -12,7 +12,7 @@ namespace VinaCore.Core.Auth;
 public sealed class VinaSsoAuthOptions
 {
     public string Authority { get; set; } =
-        Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso.onrender.com";
+        Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso-pw2f.onrender.com";
 
     public string ClientId { get; set; } =
         Environment.GetEnvironmentVariable("SSO_CLIENT_ID") ?? "vinacore-fleet-sso";
@@ -183,6 +183,7 @@ public static class VinaSsoAuthEndpoints
             return Results.Ok(new
             {
                 authenticated = auth,
+                userId = auth ? (u.FindFirst("sub")?.Value ?? u.FindFirst(ClaimTypes.NameIdentifier)?.Value) : null,
                 name = auth ? (u.Identity?.Name ?? u.FindFirst("name")?.Value ?? u.FindFirst("email")?.Value) : null,
                 email = auth ? (u.FindFirst("email")?.Value ?? u.FindFirst(ClaimTypes.Email)?.Value) : null,
                 tenant = auth ? (u.FindFirst("tenant")?.Value ?? "VinaCore") : null,

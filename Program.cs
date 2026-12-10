@@ -332,6 +332,9 @@ app.MapPost("/api/orgs/register", async (RegisterOrgDto dto, AppDbContext db) =>
         ApiKey = "ins_" + Guid.NewGuid().ToString("N"),
         IsActive = true
     };
+    if (dto.ClaimApprovalLimitL1 is > 0) org.ClaimApprovalLimitL1 = dto.ClaimApprovalLimitL1.Value;
+    if (dto.AutoUwMaxSumInsured is > 0) org.AutoUwMaxSumInsured = dto.AutoUwMaxSumInsured.Value;
+    if (dto.RenewalLeadDays is > 0) org.RenewalLeadDays = dto.RenewalLeadDays.Value;
     db.Orgs.Add(org);
     await db.SaveChangesAsync();
     return Results.Ok(new { orgId = org.Id, apiKey = org.ApiKey, name = org.Name, code = org.Code });
@@ -347,7 +350,7 @@ app.UseVinaCorePlatform();
 app.MapFallbackToFile("index.html");
 app.Run();
 
-record RegisterOrgDto(string Name, string? Code = null, string? TaxCode = null, string? Address = null);
+record RegisterOrgDto(string Name, string? Code = null, string? TaxCode = null, string? Address = null, decimal? ClaimApprovalLimitL1 = null, decimal? AutoUwMaxSumInsured = null, int? RenewalLeadDays = null);
 record ImportInsurerDto(string? InsCompanyCode, string? InsCompanyName);
 record AutoPolicyDto(string Plate, string? VehicleModel, string? CustomerName, string? CustomerPhone, decimal SumInsured, int SeatCount = 5, bool IsCommercial = false);
 record ExtClaimDto(string Plate, decimal Amount, string? Description, string? IncidentDate);

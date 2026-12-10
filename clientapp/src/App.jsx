@@ -6,7 +6,7 @@ import { Tt78XmlModal } from './components/Tt78XmlModal'
 import { Badge, Flash, Toast } from './components/UiShared'
 import { VinaCopilotDrawer } from './vinacore-ui/components/VinaCopilotDrawer.jsx'
 import { VinaConsentCheckbox, submitVinaConsent } from './vinacore-ui/components/VinaConsentCheckbox.jsx'
-import { VinaAppRail, VinaPageExportProvider, VinaWorkflowMap, useVinaPageExport, useVinaPageExportContext } from './vinacore-ui/index.js'
+import { VinaAppRail, VinaLanguageSwitcher, VinaPageExportProvider, VinaWorkflowMap, useVinaI18n, useVinaPageExport, useVinaPageExportContext } from './vinacore-ui/index.js'
 import { ClaimsPage } from './pages/ClaimsPage'
 import { EndorsementsPage } from './pages/EndorsementsPage'
 import { FinancePage } from './pages/FinancePage'
@@ -45,7 +45,7 @@ const MODULES = [
     { to: '/masters/banks', label: 'Ngân hàng Thụ hưởng', icon: 'building', end: true },
     { to: '/masters/commission-schemes', label: 'Biểu Hoa hồng TT67', icon: 'fileCheck', end: true },
     { to: '/masters/audit', label: 'Nhật ký Audit & Outbox', icon: 'alert', end: true },
-    { to: '/orgs', label: 'Tổ chức / Multi-Tenant', icon: 'building', end: true }
+    { to: '/orgs', label: 'Tổ chức / Chi nhánh', icon: 'building', end: true }
   ]},
   { key: 'reports', label: 'Báo cáo & Phân tích', icon: 'barChart', defaultTo: '/reports', items: [
     { to: '/reports', label: '8 Báo cáo phân tích & Pháp lý TT67', icon: 'barChart', end: true }
@@ -78,7 +78,7 @@ const SIDEBAR_GROUPS = [
     { path: '/masters/garages', label: 'Xưởng Gara Bảo lãnh', icon: 'building' },
     { path: '/masters/banks', label: 'Ngân hàng Thụ hưởng', icon: 'building' },
     { path: '/masters/audit', label: 'Nhật ký Audit & Outbox', icon: 'alert' },
-    { path: '/orgs', label: 'Tổ chức / Multi-Tenant', icon: 'building' }
+    { path: '/orgs', label: 'Tổ chức / Chi nhánh', icon: 'building' }
   ]}
 ]
 
@@ -295,6 +295,7 @@ function AppShell() {
   const [navQ, setNavQ] = useState('')
   const [cmdOpen, setCmdOpen] = useState(false)
   const [xmlOpen, setXmlOpen] = useState(false)
+  const { t } = useVinaI18n()
   const [consentOpen, setConsentOpen] = useState(false)
   const [cName, setCName] = useState('Tư vấn Bảo hiểm')
   const [cEmail, setCEmail] = useState('advisor@miniinsurance.vn')
@@ -522,6 +523,7 @@ function AppShell() {
           <strong>{activeItem.label}</strong>
         </div>
         <div className="vc-top-right">
+          <VinaLanguageSwitcher />
           {orgs.length > 0 && (
             <select
               className="vc-org-select"
@@ -642,8 +644,8 @@ function AppShell() {
         >
           <div className="vc-modal">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <h3 style={{ margin: 0, fontSize: 16 }}>Đồng thuận Dữ liệu Cá nhân NĐ 13/2023</h3>
-              <button type="button" className="vc-btn" onClick={() => setConsentOpen(false)}>Đóng</button>
+              <h3 style={{ margin: 0, fontSize: 16 }}>{t('consent.title', 'Đồng thuận Dữ liệu Cá nhân NĐ 13/2023')}</h3>
+              <button type="button" className="vc-btn" onClick={() => setConsentOpen(false)}>{t('common.close', 'Đóng')}</button>
             </div>
             <div className="form-grid" style={{ marginBottom: 10 }}>
               <div><label>Họ và tên *</label><input value={cName} onChange={e => setCName(e.target.value)} /></div>
@@ -659,7 +661,7 @@ function AppShell() {
             />
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
               <a className="vc-btn" href={`/api/v1/consent/export?download=1&email=${encodeURIComponent(cEmail)}`} target="_blank" rel="noreferrer">
-                Tải bản sao JSON
+                {t('consent.download', 'Tải bản sao JSON')}
               </a>
               <button
                 type="button"
@@ -676,7 +678,7 @@ function AppShell() {
                       consentProfileAndLogin: cTier1,
                       consentPreferencesAndAiHistory: cTier2
                     })
-                    notify(true, 'Đã ghi nhận đồng thuận NĐ 13/2023.')
+                    notify(true, t('consent.saved', 'Đã ghi nhận đồng thuận NĐ 13/2023.'))
                     setConsentOpen(false)
                   } catch (ex) {
                     notify(false, ex.message)
@@ -685,7 +687,7 @@ function AppShell() {
                   }
                 }}
               >
-                {cBusy ? 'Đang lưu...' : 'Xác nhận lưu đồng thuận'}
+                {cBusy ? t('common.saving', 'Đang lưu...') : t('consent.confirm', 'Xác nhận lưu đồng thuận')}
               </button>
             </div>
           </div>

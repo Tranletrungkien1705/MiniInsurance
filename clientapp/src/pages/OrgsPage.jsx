@@ -9,10 +9,13 @@ export function OrgsPage({ notify, onOrgSwitched }) {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(15)
   const [q, setQ] = useState('')
-  const [createForm, setCreateForm] = useState({ name: '', code: '', taxCode: '', address: '' })
+  const emptyForm = { name: '', code: '', taxCode: '', address: '', claimApprovalLimitL1: '', autoUwMaxSumInsured: '', renewalLeadDays: '' }
+  const [createForm, setCreateForm] = useState(emptyForm)
   const [consentTier1, setConsentTier1] = useState(false)
   const [consentTier2, setConsentTier2] = useState(true)
   const [consentErr, setConsentErr] = useState(false)
+  const [session, setSession] = useState(null)
+  const [consentSaved, setConsentSaved] = useState(false)
   const [editing, setEditing] = useState(null)
   const [confirmDelete, setConfirmDelete] = useState(null)
 
@@ -24,30 +27,78 @@ export function OrgsPage({ notify, onOrgSwitched }) {
 
   useEffect(() => { load(page, pageSize) }, [page, pageSize])
 
+  // Phiên MiniSSO hiện tại + trạng thái consent đã lưu (không bịa danh tính).
+  useEffect(() => {
+    let alive = true
+    fetch('/api/auth/session', { credentials: 'include' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(s => {
+        if (!alive || !s) return
+        setSession(s)
+        if (!s.authenticated) return
+        return fetch('/api/v1/consent/me', { credentials: 'include' })
+          .then(r => (r.ok ? r.json() : null))
+          .then(c => {
+            if (!alive || !c) return
+            if (c.hasAcceptedTier1 && !c.isRevoked) {
+              setConsentSaved(true)
+              setConsentTier1(true)
+              setConsentTier2(!!c.hasAcceptedTier2)
+            }
+          })
+      })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [])
+
   const create = async () => {
     if (!createForm.name.trim()) return notify(false, 'Cần nhập tên tổ chức / chi nhánh.')
-    if (!consentTier1) {
+    if (!session?.authenticated || !session.email) {
+      return notify(false, 'Cần đăng nhập MiniSSO để ghi nhận đồng thuận trước khi đăng ký tổ chức.')
+    }
+    if (!consentSaved && !consentTier1) {
       setConsentErr(true)
       return notify(false, 'Bạn cần tích xác nhận đồng ý Mức 1 (NĐ 13/2023/NĐ-CP) trước khi đăng ký.')
     }
     try {
-      const r = await api.registerOrg(createForm)
-      await submitVinaConsent('', {
-        userId: String(r.data.orgId || createForm.code || createForm.name),
-        email: `${(createForm.code || createForm.name).toLowerCase().replace(/[^a-z0-9]/g, '') || 'branch'}@miniinsurance.vn`,
-        fullName: createForm.name.trim(),
-        role: 'Tư vấn BH',
-        systemCode: 'MiniInsurance',
-        consentProfileAndLogin: consentTier1,
-        consentPreferencesAndAiHistory: consentTier2
-      }).catch(() => {})
+      if (!consentSaved) {
+        // Ghi consent TRƯỚC khi tạo tổ chức; lỗi thì dừng, không báo thành công.
+        await submitVinaConsent('', {
+          userId: session.userId || undefined,
+          email: session.email,
+          fullName: session.name || session.email,
+          role: Array.isArray(session.roles) && session.roles.length ? session.roles[0] : undefined,
+          systemCode: 'MiniInsurance',
+          consentProfileAndLogin: consentTier1,
+          consentPreferencesAndAiHistory: consentTier2
+        })
+        setConsentSaved(true)
+      }
+      const num = v => (v === '' || v == null ? undefined : Number(v))
+      const r = await api.registerOrg({
+        ...createForm,
+        claimApprovalLimitL1: num(createForm.claimApprovalLimitL1),
+        autoUwMaxSumInsured: num(createForm.autoUwMaxSumInsured),
+        renewalLeadDays: num(createForm.renewalLeadDays)
+      })
       await api.switchOrg(r.data.apiKey)
-      setCreateForm({ name: '', code: '', taxCode: '', address: '' })
+      setCreateForm(emptyForm)
       notify(true, `Đã tạo và chuyển sang tổ chức "${r.data.name}".`)
       onOrgSwitched?.()
       load(1, pageSize)
     } catch (e) {
       notify(false, e.message)
+    }
+  }
+
+  const isAdmin = Array.isArray(session?.roles) && session.roles.some(r => /admin/i.test(String(r)))
+  const maskKey = k => (k && k.length > 8 ? `${k.slice(0, 4)}••••${k.slice(-4)}` : '••••••••')
+  const copyKey = async (k) => {
+    try {
+      await navigator.clipboard.writeText(k)
+      notify(true, 'Đã sao chép ApiKey.')
+    } catch {
+      notify(false, 'Không thể sao chép ApiKey.')
     }
   }
 
@@ -69,7 +120,9 @@ export function OrgsPage({ notify, onOrgSwitched }) {
         code: editing.code,
         taxCode: editing.taxCode,
         address: editing.address,
-        claimApprovalLimitL1: Number(editing.claimApprovalLimitL1 || 30000000),
+        claimApprovalLimitL1: editing.claimApprovalLimitL1 === '' ? undefined : Number(editing.claimApprovalLimitL1),
+        autoUwMaxSumInsured: editing.autoUwMaxSumInsured === '' ? undefined : Number(editing.autoUwMaxSumInsured),
+        renewalLeadDays: editing.renewalLeadDays === '' ? undefined : Number(editing.renewalLeadDays),
         isActive: editing.isActive
       })
       setEditing(null)
@@ -97,29 +150,35 @@ export function OrgsPage({ notify, onOrgSwitched }) {
   return (
     <>
       <div className="card">
-        <div className="card-header"><h3 className="card-title">Đăng ký Tổ chức / Chi nhánh Đại lý mới (Multi-Tenant)</h3></div>
+        <div className="card-header"><h3 className="card-title">Đăng ký Tổ chức / Chi nhánh Đại lý mới</h3></div>
         <div className="form-grid">
           <div><label>Tên chi nhánh / Đại lý *</label><input value={createForm.name} onChange={e => setCreateForm({ ...createForm, name: e.target.value })} placeholder="VD: Chi nhánh Bảo hiểm Miền Nam" /></div>
           <div><label>Mã chi nhánh</label><input value={createForm.code} onChange={e => setCreateForm({ ...createForm, code: e.target.value })} placeholder="HCM-01" /></div>
           <div><label>Mã số thuế</label><input value={createForm.taxCode} onChange={e => setCreateForm({ ...createForm, taxCode: e.target.value })} /></div>
           <div><label>Địa chỉ</label><input value={createForm.address} onChange={e => setCreateForm({ ...createForm, address: e.target.value })} /></div>
+          <div><label>Hạn mức duyệt BT L1 (₫)</label><input type="number" value={createForm.claimApprovalLimitL1} onChange={e => setCreateForm({ ...createForm, claimApprovalLimitL1: e.target.value })} placeholder="Để trống = mặc định hệ thống" /></div>
+          <div><label>Hạn mức tự động thẩm định (₫)</label><input type="number" value={createForm.autoUwMaxSumInsured} onChange={e => setCreateForm({ ...createForm, autoUwMaxSumInsured: e.target.value })} placeholder="Để trống = mặc định hệ thống" /></div>
+          <div><label>Nhắc tái tục trước (ngày)</label><input type="number" value={createForm.renewalLeadDays} onChange={e => setCreateForm({ ...createForm, renewalLeadDays: e.target.value })} placeholder="Để trống = mặc định hệ thống" /></div>
         </div>
+        {!consentSaved && (
+          <div style={{ marginTop: 12 }}>
+            <VinaConsentCheckbox
+              consentProfileAndLogin={consentTier1}
+              consentPreferencesAndAiHistory={consentTier2}
+              onChangeTier1={(v) => { setConsentTier1(v); if (v) setConsentErr(false) }}
+              onChangeTier2={setConsentTier2}
+              showError={consentErr}
+            />
+          </div>
+        )}
+        {consentSaved && <div className="muted" style={{ marginTop: 12 }}>Đã ghi nhận đồng thuận NĐ 13/2023 cho tài khoản {session?.email}.</div>}
         <div style={{ marginTop: 12 }}>
-          <VinaConsentCheckbox
-            consentProfileAndLogin={consentTier1}
-            consentPreferencesAndAiHistory={consentTier2}
-            onChangeTier1={(v) => { setConsentTier1(v); if (v) setConsentErr(false) }}
-            onChangeTier2={setConsentTier2}
-            showError={consentErr}
-          />
-        </div>
-        <div style={{ marginTop: 12 }}>
-          <button type="button" className="btn sm" disabled={!consentTier1} onClick={create}>+ Tạo Tổ chức &amp; Chuyển sang làm việc</button>
+          <button type="button" className="btn sm" disabled={!consentSaved && !consentTier1} onClick={create}>+ Tạo Tổ chức &amp; Chuyển sang làm việc</button>
         </div>
       </div>
 
       <ExportToolbar
-        title="Danh sách Tổ chức &amp; Chuyển đổi Tenant (X-Api-Key / Cookie)"
+        title="Danh sách Tổ chức &amp; Chuyển tổ chức làm việc"
         subtitle="Mỗi tổ chức có dữ liệu Hợp đồng, Bồi thường & Đối tác độc lập"
         onNotify={notify}
         onExcel={() => api.exportOrgsXlsx()}
@@ -137,7 +196,7 @@ export function OrgsPage({ notify, onOrgSwitched }) {
                 <th>Mã</th>
                 <th>Tên Tổ chức / Chi nhánh</th>
                 <th>MST &amp; Địa chỉ</th>
-                <th>ApiKey (X-Api-Key)</th>
+                <th>Khóa truy cập</th>
                 <th className="right">Hạn mức duyệt BT L1</th>
                 <th>Ngày tạo</th>
                 <th>Trạng thái</th>
@@ -146,14 +205,21 @@ export function OrgsPage({ notify, onOrgSwitched }) {
             </thead>
             <tbody>
               {paged.items.map(o => (
-                <tr key={o.id}>
+                <tr key={o.id} onDoubleClick={() => setEditing({ ...o })} title="Nhấp đúp để xem chi tiết">
                   <td className="mono"><b>{o.code || '—'}</b></td>
                   <td>
                     <b>{o.name}</b>
                     {o.isDefault && <span className="badge info" style={{ marginLeft: 6 }}>Mặc định</span>}
                   </td>
                   <td><div>{o.taxCode || '—'}</div><div className="muted">{o.address || '—'}</div></td>
-                  <td className="mono">{o.apiKey}</td>
+                  <td className="mono">
+                    {isAdmin && o.apiKey ? (
+                      <>
+                        <span>{maskKey(o.apiKey)}</span>{' '}
+                        <button type="button" className="btn ghost xs" onClick={() => copyKey(o.apiKey)}>Sao chép</button>
+                      </>
+                    ) : <span className="muted">••••••••</span>}
+                  </td>
                   <td className="right tnum">{fmtMoney(o.claimApprovalLimitL1)}</td>
                   <td>{fmtDate(o.createdAt)}</td>
                   <td>{o.isCurrent ? <Badge text="Đang chọn" css="success" /> : <Badge text={o.isActive ? 'Sẵn sàng' : 'Tạm ngưng'} css={o.isActive ? 'secondary' : 'danger'} />}</td>
@@ -190,6 +256,8 @@ export function OrgsPage({ notify, onOrgSwitched }) {
             <div><label>Mã chi nhánh</label><input value={editing.code || ''} onChange={e => setEditing({ ...editing, code: e.target.value })} /></div>
             <div><label>Mã số thuế</label><input value={editing.taxCode || ''} onChange={e => setEditing({ ...editing, taxCode: e.target.value })} /></div>
             <div><label>Hạn mức duyệt L1 (₫)</label><input type="number" value={editing.claimApprovalLimitL1} onChange={e => setEditing({ ...editing, claimApprovalLimitL1: e.target.value })} /></div>
+            <div><label>Hạn mức tự động thẩm định (₫)</label><input type="number" value={editing.autoUwMaxSumInsured ?? ''} onChange={e => setEditing({ ...editing, autoUwMaxSumInsured: e.target.value })} /></div>
+            <div><label>Nhắc tái tục trước (ngày)</label><input type="number" value={editing.renewalLeadDays ?? ''} onChange={e => setEditing({ ...editing, renewalLeadDays: e.target.value })} /></div>
             <div style={{ gridColumn: '1 / -1' }}><label>Địa chỉ</label><input value={editing.address || ''} onChange={e => setEditing({ ...editing, address: e.target.value })} /></div>
           </div>
           <label className="row" style={{ marginTop: 10 }}>

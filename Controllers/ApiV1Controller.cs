@@ -40,7 +40,7 @@ public class ApiV1Controller(
             .Select(o => new
             {
                 o.Id, o.Name, o.Code, o.TaxCode, o.Address, o.ApiKey,
-                o.ClaimApprovalLimitL1, o.IsActive, o.CreatedAt,
+                o.ClaimApprovalLimitL1, o.AutoUwMaxSumInsured, o.RenewalLeadDays, o.IsActive, o.CreatedAt,
                 isCurrent = o.Id == tenant.OrgId,
                 isDefault = o.Id == TenantContext.DefaultOrgId
             })
@@ -82,6 +82,10 @@ public class ApiV1Controller(
         if (r.Address != null) org.Address = string.IsNullOrWhiteSpace(r.Address) ? null : r.Address.Trim();
         if (r.ClaimApprovalLimitL1.HasValue && r.ClaimApprovalLimitL1.Value > 0)
             org.ClaimApprovalLimitL1 = r.ClaimApprovalLimitL1.Value;
+        if (r.AutoUwMaxSumInsured.HasValue && r.AutoUwMaxSumInsured.Value > 0)
+            org.AutoUwMaxSumInsured = r.AutoUwMaxSumInsured.Value;
+        if (r.RenewalLeadDays.HasValue && r.RenewalLeadDays.Value > 0)
+            org.RenewalLeadDays = r.RenewalLeadDays.Value;
         if (r.IsActive.HasValue) org.IsActive = r.IsActive.Value;
 
         await db.SaveChangesAsync();
@@ -620,6 +624,8 @@ public class OrgReq
     public string? TaxCode { get; set; }
     public string? Address { get; set; }
     public decimal? ClaimApprovalLimitL1 { get; set; }
+    public decimal? AutoUwMaxSumInsured { get; set; }
+    public int? RenewalLeadDays { get; set; }
     public bool? IsActive { get; set; }
 }
 
