@@ -50,7 +50,7 @@ export function FinancePage({ notify }) {
 
   const generateBdx = async () => {
     try {
-      const r = await api.generateBordereau({ insurerId: Number(genForm.insurerId), from: genForm.from, to: genForm.to, note: genForm.note })
+      const r = await api.generateBordereau({ insurerId: Number(genForm.insurerId), from: genForm.from || null, to: genForm.to || null, note: genForm.note })
       setGenOpen(false)
       notify(true, r.data.msg)
       load(1, pageSize)

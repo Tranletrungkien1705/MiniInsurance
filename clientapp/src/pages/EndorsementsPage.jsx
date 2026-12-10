@@ -36,7 +36,7 @@ export function EndorsementsPage({ notify }) {
     try {
       const r = await api.createEndorsement(Number(f.policyId), {
         endorsementType: f.endorsementType,
-        effectiveDate: f.effectiveDate,
+        effectiveDate: f.effectiveDate || null,
         newPlate: f.newPlate || null,
         newCustomerName: f.newCustomerName || null,
         newSumInsured: f.newSumInsured ? Number(f.newSumInsured) : null,

@@ -179,8 +179,8 @@ function RenewModal({ item, insurers, onClose, onDone, onErr }) {
     try {
       const r = await api.renewPolicy(item.policyId, {
         insurerId: Number(f.insurerId),
-        startDate: f.startDate,
-        endDate: f.endDate,
+        startDate: f.startDate || null,
+        endDate: f.endDate || null,
         sumInsured: Number(f.sumInsured),
         premium: Number(f.premium),
         autoApproveUw: Boolean(f.autoApproveUw),

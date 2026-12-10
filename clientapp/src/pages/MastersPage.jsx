@@ -263,6 +263,7 @@ export function MastersPage({ notify, resourceProp }) {
       const payload = { ...modalTarget }
       spec.fields.forEach(fld => {
         if (fld.type === 'number' || fld.num) payload[fld.key] = Number(payload[fld.key] ?? 0)
+        if (fld.type === 'date' && !payload[fld.key]) payload[fld.key] = null
       })
       if (modalTarget.id) {
         const r = await api.masterUpdate(resource, modalTarget.id, payload)
