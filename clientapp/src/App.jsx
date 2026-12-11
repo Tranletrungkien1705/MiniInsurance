@@ -316,8 +316,8 @@ function AppShell() {
     tenant: null,
     roles: [],
     ssoLoginUrl: '/api/auth/sso/login',
-    ssoRegisterUrl: 'https://minisso.onrender.com/register',
-    ssoPortalUrl: 'https://minisso.onrender.com/portal'
+    ssoRegisterUrl: 'https://minisso-pw2f.onrender.com/register',
+    ssoPortalUrl: 'https://minisso-pw2f.onrender.com/portal'
   })
   const consentDownOnBackdrop = useRef(false)
   const { exportConfig } = useVinaPageExportContext()
@@ -478,7 +478,7 @@ function AppShell() {
           <p className="muted" style={{ marginBottom: 14 }}>Phiên đăng nhập MiniSSO chưa hợp lệ ({ssoError}). Vui lòng đăng nhập lại.</p>
           <div style={{ display: 'grid', gap: 10 }}>
             <button type="button" className="btn" onClick={startSsoLogin}>Đăng nhập tập trung qua MiniSSO</button>
-            <a href="https://minisso.onrender.com/register" style={{ color: 'var(--brand)', fontWeight: 600 }}>Đăng ký tài khoản mới</a>
+            <a href="https://minisso-pw2f.onrender.com/register" style={{ color: 'var(--brand)', fontWeight: 600 }}>Đăng ký tài khoản mới</a>
           </div>
         </div>
       </div>
@@ -607,7 +607,7 @@ function AppShell() {
               )}
               {currentOrg && <Badge text={`Tổ chức: ${currentOrg.name}`} css="primary" />}
               <button type="button" className="btn ghost xs" onClick={() => setConsentOpen(true)} title="Quyền riêng tư tự nguyện NĐ 13/2023">NĐ 13/2023</button>
-              <a className="btn ghost xs" href={session.ssoPortalUrl || 'https://minisso.onrender.com/portal'} target="_blank" rel="noreferrer">Portal ↗</a>
+              <a className="btn ghost xs" href={session.ssoPortalUrl || 'https://minisso-pw2f.onrender.com/portal'} target="_blank" rel="noreferrer">Portal ↗</a>
             </div>
           </div>
           <div className="content-body">
