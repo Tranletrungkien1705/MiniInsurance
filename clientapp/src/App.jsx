@@ -6,7 +6,7 @@ import { Tt78XmlModal } from './components/Tt78XmlModal'
 import { Badge, Flash, Toast } from './components/UiShared'
 import { VinaCopilotDrawer } from './vinacore-ui/components/VinaCopilotDrawer.jsx'
 import { VinaConsentCheckbox, submitVinaConsent } from './vinacore-ui/components/VinaConsentCheckbox.jsx'
-import { VinaAppRail, VinaLanguageSwitcher, VinaPageExportProvider, VinaWorkflowMap, useVinaI18n, useVinaPageExport, useVinaPageExportContext } from './vinacore-ui/index.js'
+import { VinaAppSwitcherButton, VinaLanguageSwitcher, VinaNotifBell, VinaPageExportProvider, VinaRowDetailHost, VinaWorkflowMap, useVinaI18n, useVinaPageExport, useVinaPageExportContext } from './vinacore-ui/index.js'
 import { ClaimsPage } from './pages/ClaimsPage'
 import { EndorsementsPage } from './pages/EndorsementsPage'
 import { FinancePage } from './pages/FinancePage'
@@ -486,9 +486,8 @@ function AppShell() {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'row', width: '100%' }}>
-    <VinaAppRail activeKey="DMS" />
-    <div className="vc-shell" style={{ flex: 1, minWidth: 0 }}>
+    <div className="vc-shell">
+      <VinaRowDetailHost />
       <header className="vc-topbar">
         <div className="vc-topbar-left">
           <button
@@ -509,6 +508,7 @@ function AppShell() {
           >
             {sidebarCollapsed ? '☰' : '⇄'}
           </button>
+          <VinaAppSwitcherButton />
           <NavLink to="/" className="vc-brand">
             <div className="vc-brand-mark">MI</div>
             <div>
@@ -523,6 +523,7 @@ function AppShell() {
           <strong>{activeItem.label}</strong>
         </div>
         <div className="vc-top-right">
+          <VinaNotifBell />
           <VinaLanguageSwitcher />
           {orgs.length > 0 && (
             <select
@@ -569,7 +570,7 @@ function AppShell() {
                     onClick={() => setOpenGroups(prev => (prev.includes(grp.group) ? prev.filter(x => x !== grp.group) : [...prev, grp.group]))}
                   >
                     <span>{grp.group}</span>
-                    <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
+                    <span className="vc-nav-chev" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
                   </button>
                   {isOpen && items.map(it => (
                     <NavLink key={it.path} to={it.path} end={it.path === '/'} className={({ isActive }) => `vc-sublink ${isActive ? 'active' : ''}`}>
@@ -715,7 +716,6 @@ function AppShell() {
       />
 
       <Toast toast={toast} onClose={() => setToast(null)} />
-    </div>
     </div>
   )
 }
