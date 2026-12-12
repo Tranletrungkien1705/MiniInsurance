@@ -16,6 +16,7 @@ public static class Seeder
         try
         {
             await db.Database.EnsureCreatedAsync();
+            await VinaCore.Data.VinaEfSchemaHealer.EnsureSchemaAsync(db);
             await MigrateSqliteAutoAsync(db);
             await MigratePostgresAsync(db);
 
