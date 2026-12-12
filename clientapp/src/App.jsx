@@ -11,6 +11,7 @@ import { VinaLanguageSwitcher, VinaNotifBell, VinaPageExportProvider, VinaRowDet
 import { ClaimsPage } from './pages/ClaimsPage'
 import { ClaimDetailPage } from './pages/ClaimDetailPage'
 import { EndorsementsPage } from './pages/EndorsementsPage'
+import { EndorsementDetailPage } from './pages/EndorsementDetailPage'
 import { FinancePage } from './pages/FinancePage'
 import { InsurersPage } from './pages/InsurersPage'
 import { MastersPage } from './pages/MastersPage'
@@ -18,7 +19,9 @@ import { OrgsPage } from './pages/OrgsPage'
 import { PoliciesPage } from './pages/PoliciesPage'
 import { PolicyDetailPage } from './pages/PolicyDetailPage'
 import { QuotesPage } from './pages/QuotesPage'
+import { QuoteDetailPage } from './pages/QuoteDetailPage'
 import { RenewalsPage } from './pages/RenewalsPage'
+import { RenewalDetailPage } from './pages/RenewalDetailPage'
 import { ReportsPage } from './pages/ReportsPage'
 
 const MODULES = [
@@ -451,7 +454,7 @@ function AppShell() {
     for (const m of MODULES) {
       if (m.defaultTo === loc.pathname || m.items.some(it => it.to === loc.pathname)) return m
     }
-    if (loc.pathname.startsWith('/policies')) return MODULES.find(m => m.key === 'policies') || MODULES[0]
+    if (loc.pathname.startsWith('/policies') || loc.pathname.startsWith('/quotes') || loc.pathname.startsWith('/endorsements') || loc.pathname.startsWith('/renewals')) return MODULES.find(m => m.key === 'policies') || MODULES[0]
     if (loc.pathname.startsWith('/claims')) return MODULES.find(m => m.key === 'claims') || MODULES[0]
     if (loc.pathname.startsWith('/masters')) return MODULES.find(m => m.key === 'masters') || MODULES[0]
     return MODULES[0]
@@ -488,6 +491,9 @@ function AppShell() {
     if (exact) return exact
     if (loc.pathname === '/policies/new') return { label: 'Cấp Hợp đồng BH mới' }
     if (loc.pathname.startsWith('/policies/')) return { label: 'Chi tiết Hợp đồng Bảo hiểm' }
+    if (loc.pathname.startsWith('/quotes/')) return { label: 'Chi tiết Báo giá Đa hãng' }
+    if (loc.pathname.startsWith('/endorsements/')) return { label: 'Chi tiết Phụ lục SĐBS' }
+    if (loc.pathname.startsWith('/renewals/')) return { label: 'Chi tiết Hồ sơ Tái tục' }
     if (loc.pathname === '/claims/new') return { label: 'Khai báo FNOL mới' }
     if (loc.pathname.startsWith('/claims/')) return { label: 'Chi tiết Hồ sơ Bồi thường' }
     return activeMod.items[0]
@@ -588,11 +594,14 @@ function AppShell() {
           <Routes key={orgVersion}>
             <Route path="/" element={<Dashboard notify={notify} />} />
             <Route path="/quotes" element={<QuotesPage notify={notify} />} />
+            <Route path="/quotes/:id" element={<QuoteDetailPage notify={notify} />} />
             <Route path="/policies" element={<PoliciesPage notify={notify} />} />
             <Route path="/policies/new" element={<PolicyDetailPage notify={notify} />} />
             <Route path="/policies/:id" element={<PolicyDetailPage notify={notify} />} />
             <Route path="/endorsements" element={<EndorsementsPage notify={notify} />} />
+            <Route path="/endorsements/:id" element={<EndorsementDetailPage notify={notify} />} />
             <Route path="/renewals" element={<RenewalsPage notify={notify} />} />
+            <Route path="/renewals/:id" element={<RenewalDetailPage notify={notify} />} />
             <Route path="/claims" element={<ClaimsPage notify={notify} />} />
             <Route path="/claims/new" element={<ClaimDetailPage notify={notify} />} />
             <Route path="/claims/:id" element={<ClaimDetailPage notify={notify} />} />

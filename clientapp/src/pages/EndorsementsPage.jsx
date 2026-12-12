@@ -101,7 +101,7 @@ export function EndorsementsPage({ notify }) {
 
       <div className="card" style={{ padding: 0 }}>
         <div className="table-wrap">
-          <table>
+          <table data-no-row-detail="true">
             <thead>
               <tr>
                 <th>Mã SĐBS</th>
@@ -117,17 +117,40 @@ export function EndorsementsPage({ notify }) {
             </thead>
             <tbody>
               {paged.items.map(e => (
-                <tr key={e.id}>
-                  <td className="mono"><b>{e.code}</b></td>
-                  <td><b className="mono">{e.policyCode}</b><div className="muted">{e.customerName} · {e.vehiclePlate}</div></td>
+                <tr
+                  key={e.id}
+                  className="clickable"
+                  onClick={() => nav(`/endorsements/${e.id}`, { state: { endorsement: e } })}
+                  onDoubleClick={() => { window.getSelection?.()?.removeAllRanges(); nav(`/endorsements/${e.id}`, { state: { endorsement: e } }) }}
+                >
+                  <td className="mono">
+                    <button
+                      type="button"
+                      className="code-link"
+                      onClick={ev => { ev.stopPropagation(); nav(`/endorsements/${e.id}`, { state: { endorsement: e } }) }}
+                    >
+                      {e.code}
+                    </button>
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="code-link"
+                      onClick={ev => { ev.stopPropagation(); nav(`/policies/${e.policyId}`) }}
+                    >
+                      {e.policyCode}
+                    </button>
+                    <div className="muted">{e.customerName} · {e.vehiclePlate}</div>
+                  </td>
                   <td>{e.endorsementType}</td>
                   <td>{e.beforeSummary}</td>
                   <td><b>{e.afterSummary}</b></td>
                   <td className="right tnum">{fmtMoney(e.deltaPremium)}</td>
                   <td>{fmtDate(e.effectiveDate)}</td>
                   <td><Badge text={e.status} css={e.status === 'Issued' || e.status === 'Approved' ? 'success' : e.status === 'Rejected' ? 'danger' : 'warning'} /></td>
-                  <td>
-                    <div className="row" style={{ gap: 4 }}>
+                  <td onClick={ev => ev.stopPropagation()}>
+                    <div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
+                      <button type="button" className="btn ghost xs" onClick={() => nav(`/endorsements/${e.id}`, { state: { endorsement: e } })}>Chi tiết</button>
                       {e.status === 'PendingUW' && (
                         <>
                           <button type="button" className="btn success xs" onClick={() => approve(e, true)}>Duyệt</button>

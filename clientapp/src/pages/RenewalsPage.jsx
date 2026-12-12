@@ -62,7 +62,7 @@ export function RenewalsPage({ notify }) {
 
       <div className="card" style={{ padding: 0 }}>
         <div className="table-wrap">
-          <table>
+          <table data-no-row-detail="true">
             <thead>
               <tr>
                 <th>Số HĐ</th>
@@ -80,8 +80,21 @@ export function RenewalsPage({ notify }) {
             </thead>
             <tbody>
               {paged.items.map(r => (
-                <tr key={r.policyId} className={r.daysToExpiry <= 7 && !r.alreadyRenewed ? 'alert-row' : ''}>
-                  <td className="mono"><b>{r.code}</b></td>
+                <tr
+                  key={r.policyId}
+                  className={`clickable ${r.daysToExpiry <= 7 && !r.alreadyRenewed ? 'alert-row' : ''}`}
+                  onClick={() => nav(`/renewals/${r.policyId}`, { state: { renewal: r } })}
+                  onDoubleClick={() => { window.getSelection?.()?.removeAllRanges(); nav(`/renewals/${r.policyId}`, { state: { renewal: r } }) }}
+                >
+                  <td className="mono">
+                    <button
+                      type="button"
+                      className="code-link"
+                      onClick={e => { e.stopPropagation(); nav(`/renewals/${r.policyId}`, { state: { renewal: r } }) }}
+                    >
+                      {r.code}
+                    </button>
+                  </td>
                   <td>
                     <b>{r.customerName}</b>
                     <div className="muted">{r.customerPhone || '—'}</div>
@@ -109,8 +122,9 @@ export function RenewalsPage({ notify }) {
                     <span className="muted">{r.renewalContactCount} lần</span>
                     {r.lastRenewalContactNote && <div className="muted" style={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.lastRenewalContactNote}</div>}
                   </td>
-                  <td>
-                    <div className="row" style={{ gap: 5 }}>
+                  <td onClick={e => e.stopPropagation()}>
+                    <div className="row" style={{ gap: 5, flexWrap: 'nowrap' }}>
+                      <button type="button" className="btn ghost xs" onClick={() => nav(`/renewals/${r.policyId}`, { state: { renewal: r } })}>Chi tiết</button>
                       <button type="button" className="btn ghost xs" onClick={() => setContactTarget(r)}>Ghi liên hệ</button>
                       {!r.alreadyRenewed && (
                         <button type="button" className="btn xs" onClick={() => setRenewTarget(r)}>Tái tục ngay</button>

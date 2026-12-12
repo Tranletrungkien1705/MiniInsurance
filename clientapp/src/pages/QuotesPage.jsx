@@ -1,8 +1,12 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { api, fmtMoney } from '../api'
 import { Badge, ExportToolbar, Flash, Modal } from '../components/UiShared'
 
+const QUOTE_STORAGE_KEY = 'miniins_quote_detail_ctx'
+
 export function QuotesPage({ notify }) {
+  const nav = useNavigate()
   const [q, setQ] = useState({
     type: 1,
     vehicleCategory: 'SedanUnder6',
@@ -42,11 +46,21 @@ export function QuotesPage({ notify }) {
         ncbLevel: Number(q.ncbLevel)
       })
       setMatrix(r.data || [])
+      try { sessionStorage.setItem(QUOTE_STORAGE_KEY, JSON.stringify({ params: q })) } catch { /* ignore */ }
     } catch (e) {
       notify(false, e.message)
     } finally {
       setBusy(false)
     }
+  }
+
+  useEffect(() => {
+    runQuote()
+  }, [])
+
+  const openQuoteDetail = (row) => {
+    try { sessionStorage.setItem(QUOTE_STORAGE_KEY, JSON.stringify({ params: q })) } catch { /* ignore */ }
+    nav(`/quotes/${row.insurerId}`, { state: { params: q, matrix } })
   }
 
   const doConvert = async () => {
@@ -199,7 +213,7 @@ export function QuotesPage({ notify }) {
 
         {matrix.length > 0 && (
           <div className="table-wrap" style={{ marginTop: 14 }}>
-            <table>
+            <table data-no-row-detail="true">
               <thead>
                 <tr>
                   <th>Hãng Bảo hiểm</th>
@@ -215,8 +229,17 @@ export function QuotesPage({ notify }) {
               </thead>
               <tbody>
                 {matrix.map(r => (
-                  <tr key={r.insurerId}>
-                    <td><b>{r.insurerCode}</b> — {r.insurerName} {r.isRecommended && <Badge text="Mặc định" css="primary" />}</td>
+                  <tr
+                    key={r.insurerId}
+                    className="clickable"
+                    onClick={() => openQuoteDetail(r)}
+                    onDoubleClick={() => { window.getSelection?.()?.removeAllRanges(); openQuoteDetail(r) }}
+                  >
+                    <td>
+                      <button type="button" className="code-link" onClick={e => { e.stopPropagation(); openQuoteDetail(r) }}>{r.insurerCode}</button>
+                      <span> — {r.insurerName} </span>
+                      {r.isRecommended && <Badge text="Mặc định" css="primary" />}
+                    </td>
                     <td className="right tnum">{r.effectiveRatePct}%</td>
                     <td className="right tnum">{fmtMoney(r.netPremium)}</td>
                     <td className="right tnum">{fmtMoney(r.vatAmount)}</td>
@@ -224,7 +247,12 @@ export function QuotesPage({ notify }) {
                     <td className="right tnum">{r.commissionRatePct}%</td>
                     <td className="right tnum"><b style={{ color: 'var(--brand)' }}>{fmtMoney(r.totalPayable)}</b></td>
                     <td className="muted" style={{ maxWidth: 260 }}>{r.formulaNote}</td>
-                    <td><button type="button" className="btn xs" onClick={() => setConvertTarget(r)}>Chốt cấp đơn →</button></td>
+                    <td onClick={e => e.stopPropagation()}>
+                      <div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
+                        <button type="button" className="btn ghost xs" onClick={() => openQuoteDetail(r)}>Chi tiết</button>
+                        <button type="button" className="btn xs" onClick={() => setConvertTarget(r)}>Chốt cấp đơn →</button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -251,11 +279,17 @@ export function QuotesPage({ notify }) {
               </div>
               {lookupRes.policies?.length > 0 && (
                 <div className="table-wrap">
-                  <table>
+                  <table data-no-row-detail="true">
                     <thead><tr><th>Mã HĐ</th><th>Loại BH</th><th>Hãng</th><th>Hiệu lực đến</th><th>Trạng thái</th></tr></thead>
                     <tbody>
                       {lookupRes.policies.map(p => (
-                        <tr key={p.id}><td className="mono"><b>{p.code}</b></td><td>{p.type}</td><td>{p.insurerCode}</td><td>{p.endDate}</td><td>{p.status}</td></tr>
+                        <tr key={p.id} className="clickable" onClick={() => nav(`/policies/${p.id}`)}>
+                          <td className="mono"><button type="button" className="code-link" onClick={e => { e.stopPropagation(); nav(`/policies/${p.id}`) }}>{p.code}</button></td>
+                          <td>{p.type}</td>
+                          <td>{p.insurerCode}</td>
+                          <td>{p.endDate}</td>
+                          <td>{p.status}</td>
+                        </tr>
                       ))}
                     </tbody>
                   </table>
