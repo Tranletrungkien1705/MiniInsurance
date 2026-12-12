@@ -93,11 +93,18 @@ export function EnterpriseDonutChart({ slices = [], centerLabel = 'Hợp đồng
   )
 }
 
-export function WorkflowStepper({ steps = [], currentIdx = 0 }) {
+export function WorkflowStepper({ steps = [], currentIdx = 0, onSelectStep = null }) {
   return (
     <div className="stepper">
       {steps.map((s, i) => (
-        <div key={i} className={`step-node ${i < currentIdx ? 'done' : i === currentIdx ? 'active' : ''}`}>
+        <div
+          key={i}
+          className={`step-node ${i < currentIdx ? 'done' : i === currentIdx ? 'active' : ''}${onSelectStep ? ' clickable' : ''}`}
+          role={onSelectStep ? 'button' : undefined}
+          tabIndex={onSelectStep ? 0 : undefined}
+          onClick={onSelectStep ? () => onSelectStep(i) : undefined}
+          onKeyDown={onSelectStep ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelectStep(i) } } : undefined}
+        >
           <div className="step-dot">{i < currentIdx ? '✓' : i + 1}</div>
           <span className="step-label">{s}</span>
           {i < steps.length - 1 && <div className="step-line" />}

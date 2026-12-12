@@ -239,6 +239,9 @@ public class ApiV1Controller(
 
         var id = await svc.CreatePolicyAsync(new Policy
         {
+            CustomerId = r.CustomerId,
+            VehicleId = r.VehicleId,
+            AgentId = r.AgentId,
             CustomerName = r.CustomerName.Trim(),
             CustomerPhone = r.CustomerPhone?.Trim(),
             VehiclePlate = r.VehiclePlate.Trim(),
@@ -275,6 +278,9 @@ public class ApiV1Controller(
     {
         var (ok, msg) = await svc.UpdatePolicyAsync(id, new Policy
         {
+            CustomerId = r.CustomerId,
+            VehicleId = r.VehicleId,
+            AgentId = r.AgentId,
             CustomerName = r.CustomerName ?? "",
             CustomerPhone = r.CustomerPhone,
             VehiclePlate = r.VehiclePlate ?? "",
@@ -560,18 +566,21 @@ public class ApiV1Controller(
 
     private static object ToDetailDto(Policy p) => new
     {
-        p.Id, p.Code, p.CustomerName, p.CustomerPhone, p.VehiclePlate, p.VehicleModel, p.VehicleYear,
+        p.Id, p.Code, p.CustomerId, p.VehicleId, p.AgentId,
+        p.CustomerName, p.CustomerPhone, p.VehiclePlate, p.VehicleModel, p.VehicleYear,
         insurerId = p.InsurerId, insurer = p.Insurer?.Name,
         type = (int)p.Type, typeText = Ui.Type(p.Type),
         p.SumInsured, p.Premium, paid = p.Paid,
         p.NetPremiumBeforeVat, p.VatAmount, p.MotorFundAmount,
-        p.StartDate, p.EndDate,
+        p.StartDate, p.EndDate, p.CreatedAt,
+        expiringSoon = p.IsExpiringSoon, daysToExpiry = p.DaysToExpiry,
         status = (int)p.Status, statusText = Ui.Status(p.Status).text, statusCss = Ui.Status(p.Status).css,
         underwritingStatus = (int)p.UnderwritingStatus, underwritingText = UwText(p.UnderwritingStatus),
         p.UnderwrittenBy, p.UnderwrittenAt, p.UnderwritingNote, p.Note,
         p.ParentPolicyId, p.LienholderBank, p.IsCommercialUse, p.SeatCount, p.DeductibleAmount,
         p.NcbLevel, p.NcbDiscountPct, p.IncludesFloodClause, p.IncludesTheftClause, p.IncludesGenuineGarage,
         p.ProductCategory, categoryText = Ui.Category(p.ProductCategory), p.CertificateQrToken,
+        p.RenewalContactCount, p.LastRenewalContactAt, p.LastRenewalContactNote, p.RenewalOutcome,
         p.CancelledAt, p.CancelReason, p.RefundAmount,
         receipts = p.Receipts.OrderByDescending(r => r.PaidAt).Select(r => new { r.Id, r.Amount, r.Method, r.ReceiptType, r.ReferenceNo, r.PaidAt, r.IsVoided, r.VoidedBy, r.VoidedAt, r.VoidReason, r.EinvoiceNo, r.EinvoiceLookupCode }),
         claims = p.Claims.OrderByDescending(c => c.CreatedAt).Select(ToClaimDto)
@@ -593,7 +602,7 @@ public class ApiV1Controller(
         c.EstimatedTotalAmount, c.NetApprovedAmount, c.ApprovalLevel,
         c.ApprovedByL1, c.ApprovedAtL1, c.ApprovedByL2, c.ApprovedAtL2,
         c.PayeeType, c.PayeeName, c.LienholderReleased, c.LienholderReleaseRef,
-        c.PenaltyDeductionAmount, c.RepairInvoiceNo, c.SubrogationStatus, c.SubrogationExpected, c.SubrogationRecovered, c.SubrogationNote, c.SlaDueAt, c.ClosedAt,
+        c.PenaltyDeductionAmount, c.RepairInvoiceNo, c.SubrogationStatus, c.SubrogationExpected, c.SubrogationRecovered, c.SubrogationNote, c.RiskScore, c.SlaDueAt, c.ClosedAt,
         estimateItems = c.EstimateItems.Select(x => new
         {
             x.Id, x.ItemType, x.PartName, x.Quantity, x.ProposedAmount, x.ApprovedAmount, x.DepreciationPct, x.Note
@@ -643,6 +652,9 @@ public class InsurerReq
 
 public class PolicyReq
 {
+    public int? CustomerId { get; set; }
+    public int? VehicleId { get; set; }
+    public int? AgentId { get; set; }
     public string CustomerName { get; set; } = "";
     public string? CustomerPhone { get; set; }
     public string VehiclePlate { get; set; } = "";

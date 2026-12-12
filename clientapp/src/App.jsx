@@ -8,12 +8,14 @@ import { VinaCopilotDrawer } from './vinacore-ui/components/VinaCopilotDrawer.js
 import { VinaConsentCheckbox, submitVinaConsent } from './vinacore-ui/components/VinaConsentCheckbox.jsx'
 import { VinaAppSwitcherButton, VinaLanguageSwitcher, VinaNotifBell, VinaPageExportProvider, VinaRowDetailHost, VinaWorkflowMap, useVinaI18n, useVinaPageExport, useVinaPageExportContext } from './vinacore-ui/index.js'
 import { ClaimsPage } from './pages/ClaimsPage'
+import { ClaimDetailPage } from './pages/ClaimDetailPage'
 import { EndorsementsPage } from './pages/EndorsementsPage'
 import { FinancePage } from './pages/FinancePage'
 import { InsurersPage } from './pages/InsurersPage'
 import { MastersPage } from './pages/MastersPage'
 import { OrgsPage } from './pages/OrgsPage'
-import { PoliciesPage, PolicyDrawer } from './pages/PoliciesPage'
+import { PoliciesPage } from './pages/PoliciesPage'
+import { PolicyDetailPage } from './pages/PolicyDetailPage'
 import { QuotesPage } from './pages/QuotesPage'
 import { RenewalsPage } from './pages/RenewalsPage'
 import { ReportsPage } from './pages/ReportsPage'
@@ -86,7 +88,6 @@ function Dashboard({ notify }) {
   const nav = useNavigate()
   const [d, setD] = useState(null)
   const [policies, setPolicies] = useState([])
-  const [openId, setOpenId] = useState(null)
 
   const load = () => {
     api.dashboard().then(r => setD(r.data)).catch(e => notify(false, e.message))
@@ -251,12 +252,12 @@ function Dashboard({ notify }) {
           </div>
         </div>
         <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
-          <table>
+          <table data-no-row-detail="true">
             <thead><tr><th>Số HĐ</th><th>Khách hàng</th><th>Biển số / Xe</th><th>Loại BH</th><th>Thẩm định</th><th className="right">Phí BH</th><th>Trạng thái</th></tr></thead>
             <tbody>
               {policies.slice(0, 6).map(p => (
-                <tr key={p.id} className="clickable" onClick={() => setOpenId(p.id)}>
-                  <td className="mono"><b>{p.code}</b></td>
+                <tr key={p.id} className="clickable" onClick={() => nav(`/policies/${p.id}`)} onDoubleClick={() => { window.getSelection?.()?.removeAllRanges(); nav(`/policies/${p.id}`) }}>
+                  <td className="mono"><button type="button" className="code-link" onClick={e => { e.stopPropagation(); nav(`/policies/${p.id}`) }}>{p.code}</button></td>
                   <td><b>{p.customerName}</b></td>
                   <td><span className="mono">{p.vehiclePlate}</span> · {p.vehicleModel || '—'}</td>
                   <td>{p.type}</td>
@@ -270,7 +271,6 @@ function Dashboard({ notify }) {
           </table>
         </div>
       </div>
-      {openId && <PolicyDrawer id={openId} notify={notify} onClose={() => setOpenId(null)} onChanged={load} />}
     </>
   )
 }
@@ -454,6 +454,8 @@ function AppShell() {
     for (const m of MODULES) {
       if (m.defaultTo === loc.pathname || m.items.some(it => it.to === loc.pathname)) return m
     }
+    if (loc.pathname.startsWith('/policies')) return MODULES.find(m => m.key === 'policies') || MODULES[0]
+    if (loc.pathname.startsWith('/claims')) return MODULES.find(m => m.key === 'claims') || MODULES[0]
     if (loc.pathname.startsWith('/masters')) return MODULES.find(m => m.key === 'masters') || MODULES[0]
     return MODULES[0]
   }, [loc.pathname])
@@ -478,7 +480,15 @@ function AppShell() {
   const commandItems = useMemo(() =>
     SIDEBAR_GROUPS.flatMap(g => g.items.map(it => ({ ...it, group: g.group }))), [])
 
-  const activeItem = commandItems.find(it => it.path === loc.pathname) || activeMod.items[0]
+  const activeItem = useMemo(() => {
+    const exact = commandItems.find(it => it.path === loc.pathname)
+    if (exact) return exact
+    if (loc.pathname === '/policies/new') return { label: 'Cấp Hợp đồng BH mới' }
+    if (loc.pathname.startsWith('/policies/')) return { label: 'Chi tiết Hợp đồng Bảo hiểm' }
+    if (loc.pathname === '/claims/new') return { label: 'Khai báo FNOL mới' }
+    if (loc.pathname.startsWith('/claims/')) return { label: 'Chi tiết Hồ sơ Bồi thường' }
+    return activeMod.items[0]
+  }, [commandItems, loc.pathname, activeMod])
   const currentOrg = orgs.find(o => o.isCurrent) || orgs[0]
   const qLower = navQ.trim().toLowerCase()
 
@@ -641,9 +651,13 @@ function AppShell() {
               <Route path="/" element={<Dashboard notify={notify} />} />
               <Route path="/quotes" element={<QuotesPage notify={notify} />} />
               <Route path="/policies" element={<PoliciesPage notify={notify} />} />
+              <Route path="/policies/new" element={<PolicyDetailPage notify={notify} />} />
+              <Route path="/policies/:id" element={<PolicyDetailPage notify={notify} />} />
               <Route path="/endorsements" element={<EndorsementsPage notify={notify} />} />
               <Route path="/renewals" element={<RenewalsPage notify={notify} />} />
               <Route path="/claims" element={<ClaimsPage notify={notify} />} />
+              <Route path="/claims/new" element={<ClaimDetailPage notify={notify} />} />
+              <Route path="/claims/:id" element={<ClaimDetailPage notify={notify} />} />
               <Route path="/finance" element={<FinancePage notify={notify} />} />
               <Route path="/insurers" element={<InsurersPage notify={notify} />} />
               <Route path="/masters/:resource" element={<MastersPage notify={notify} />} />

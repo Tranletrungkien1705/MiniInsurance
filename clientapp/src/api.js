@@ -1,3 +1,5 @@
+import { openVinaPdfPreview } from './vinacore-ui/index.js'
+
 const base = '/api/v1'
 
 function getCookie(name) {
@@ -34,7 +36,7 @@ async function reqRaw(url, opts = {}) {
 
 const req = (path, opts) => reqRaw(base + path, opts)
 
-async function downloadBlob(path, fallbackFilename) {
+async function fetchBlob(path, fallbackFilename) {
   const orgKey = getOrgKey()
   const headers = orgKey ? { 'X-Api-Key': orgKey } : {}
   const res = await fetch(base + path, { credentials: 'same-origin', headers })
@@ -50,6 +52,11 @@ async function downloadBlob(path, fallbackFilename) {
   const disp = res.headers.get('Content-Disposition') || ''
   const match = disp.match(/filename\*?=(?:UTF-8'')?["']?([^;"'\n]+)["']?/i)
   const filename = match ? decodeURIComponent(match[1]) : fallbackFilename
+  return { blob, filename }
+}
+
+async function downloadBlob(path, fallbackFilename) {
+  const { blob, filename } = await fetchBlob(path, fallbackFilename)
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -58,6 +65,12 @@ async function downloadBlob(path, fallbackFilename) {
   a.click()
   a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+async function previewPdfBlob(path, title, fallbackFilename) {
+  const { blob, filename } = await fetchBlob(path, fallbackFilename)
+  openVinaPdfPreview(blob, title, filename)
+  return filename
 }
 
 function buildQs(params = {}) {
@@ -122,9 +135,11 @@ export const api = {
 
   // Endorsements (SĐBS)
   endorsements: (params) => req(`/endorsements${buildQs(params)}`),
+  policyEndorsements: (policyId) => req(`/policies/${policyId}/endorsements`),
   createEndorsement: (policyId, b) => req(`/policies/${policyId}/endorsements`, { method: 'POST', body: b }),
   approveEndorsement: (eid, b) => req(`/endorsements/${eid}/approve`, { method: 'POST', body: b }),
   exportEndorsementPdf: (eid, code) => downloadBlob(`/export/endorsements/${eid}/appendix.pdf`, `PhuLucSDBS_${code || eid}.pdf`),
+  previewEndorsementPdf: (eid, code) => previewPdfBlob(`/export/endorsements/${eid}/appendix.pdf`, `Phụ lục SĐBS ${code || `#${eid}`}`, `PhuLucSDBS_${code || eid}.pdf`),
 
   // Renewals
   renewals: (params) => req(`/renewals${buildQs(params)}`),
@@ -150,6 +165,7 @@ export const api = {
   claimStatus: (cid, status) => req(`/claims/${cid}/status`, { method: 'POST', body: { status } }),
   subrogationClaim: (cid, b) => req(`/claims/${cid}/subrogation`, { method: 'POST', body: b }),
   exportClaimGuarantee: (id, code) => downloadBlob(`/export/claims/${id}/guarantee.pdf`, `BaoLanhSuaChua_${code || id}.pdf`),
+  previewClaimGuarantee: (id, code) => previewPdfBlob(`/export/claims/${id}/guarantee.pdf`, `Thư Bảo lãnh Sửa chữa — ${code || `#${id}`}`, `BaoLanhSuaChua_${code || id}.pdf`),
 
   // Finance (Commissions & Bordereaux & TT78 XML)
   commissions: (params) => req(`/commissions${buildQs(params)}`),
@@ -184,7 +200,9 @@ export const api = {
   exportWorkbook: () => downloadBlob('/export/insurance.xlsx', 'MiniInsurance.xlsx'),
   exportSummaryPdf: () => downloadBlob('/export/insurance.pdf', 'MiniInsurance_BaoCao.pdf'),
   exportPolicyCertificate: (id, code) => downloadBlob(`/export/policies/${id}/certificate.pdf`, `GiayChungNhan_${code || id}.pdf`),
+  previewPolicyCertificate: (id, code) => previewPdfBlob(`/export/policies/${id}/certificate.pdf`, `Giấy chứng nhận Bảo hiểm A4 — ${code || `#${id}`}`, `GiayChungNhan_${code || id}.pdf`),
   exportClaimAssessment: (id, code) => downloadBlob(`/export/claims/${id}/assessment.pdf`, `BienBanGiamDinh_${code || id}.pdf`),
+  previewClaimAssessment: (id, code) => previewPdfBlob(`/export/claims/${id}/assessment.pdf`, `Biên bản Giám định Bồi thường — ${code || `#${id}`}`, `BienBanGiamDinh_${code || id}.pdf`),
   exportCommissionLossRatioWorkbook: (params) => downloadBlob(`/export/commission-loss-ratio.xlsx${buildQs(params)}`, 'MiniInsurance_BI_HoaHong_LossRatio.xlsx'),
   exportCommissionLossRatioPdf: (params) => downloadBlob(`/export/commission-loss-ratio.pdf${buildQs(params)}`, 'MiniInsurance_BI_HoaHong_LossRatio.pdf'),
   exportCurrentTable: (kind, title, columns, rows, sheetName) => {
