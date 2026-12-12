@@ -360,20 +360,26 @@ tbody tr.alert-row:hover { background: #fee2e2; }
 
 @media (max-width: 1180px) {
   .ws-kpi-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ws-grid-main-side { grid-template-columns: 1fr; }
+  .ws-grid-main-side { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 900px) {
-  .ws-grid-2 { grid-template-columns: 1fr; }
+  .ws-grid-2 { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 768px) {
-  .ws-header { padding: 12px 14px; }
+  .ws-header { padding: 12px 14px; min-width: 0; max-width: 100%; }
   .ws-title { font-size: 17px; }
   .ws-kpi-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .ws-kpi-card { padding: 10px 12px; }
+  .ws-kpi-card { padding: 10px 12px; min-width: 0; }
   .ws-kpi-card .k-val { font-size: 16px; }
+  .ws-tabs { flex-wrap: wrap; gap: 6px; }
+  .ws-tab { white-space: normal; text-align: left; }
+  .stepper { flex-wrap: wrap; gap: 8px 12px; overflow-x: visible; margin: 8px 0 4px; }
+  .step-node { flex: 1 1 140px; min-width: 0; }
+  .step-label { white-space: normal; line-height: 1.25; font-size: 11.5px; }
+  .step-line { display: none; }
 }
 @media (max-width: 480px) {
-  .ws-kpi-4 { grid-template-columns: 1fr; }
+  .ws-kpi-4 { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Mobile & Tablet Responsive (<= 1024px, <= 768px, <= 480px) */
@@ -412,14 +418,14 @@ tbody tr.alert-row:hover { background: #fee2e2; }
   .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .kpi { padding: 11px 12px; }
   .kpi-val { font-size: 17px; }
-  .charts-grid, .form-grid, .dl { grid-template-columns: 1fr; }
+  .charts-grid, .form-grid, .dl { grid-template-columns: minmax(0, 1fr); }
   .filter-bar { padding: 10px; gap: 8px; }
   .filter-bar .f-item { min-width: 100%; max-width: 100% !important; }
   .table-wrap { width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .modal-bg { padding: 12px; }
   .modal { width: calc(100vw - 24px) !important; max-width: calc(100vw - 24px) !important; max-height: 90dvh; overflow-y: auto; }
   .drawer { width: 100vw; max-width: 100vw; height: 100dvh; }
-  input, select, textarea { font-size: 16px; }
+  input, select, textarea { font-size: 16px; min-width: 0; max-width: 100%; }
   .pager-size-label select { font-size: 14px; }
   .btn { min-height: 38px; }
   .toast-float { left: 12px; right: 12px; min-width: 0; bottom: 72px; }
