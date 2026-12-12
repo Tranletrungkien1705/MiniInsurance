@@ -356,12 +356,37 @@ function AppShell() {
     } catch { /* ignore */ }
   }, [ssoError])
 
+  const ssoRetrying = Boolean(
+    ssoError &&
+      (() => {
+        try {
+          return sessionStorage.getItem('vc_sso_retried') !== '1'
+        } catch {
+          return false
+        }
+      })()
+  )
+
   useEffect(() => {
-    if (session.checked && !session.authenticated && !ssoError) {
-      const returnTo = window.location.pathname + window.location.search
-      window.location.assign(`${session?.ssoLoginUrl || '/api/auth/sso/login'}?returnTo=${encodeURIComponent(returnTo)}`)
+    if (session.authenticated) {
+      try { sessionStorage.removeItem('vc_sso_retried') } catch {}
+      return
     }
-  }, [session.checked, session.authenticated, session?.ssoLoginUrl, ssoError])
+    if (!session.checked) return
+    if (!ssoError) {
+      startSsoLogin()
+      return
+    }
+    try {
+      if (sessionStorage.getItem('vc_sso_retried') !== '1') {
+        const t = setTimeout(() => {
+          try { sessionStorage.setItem('vc_sso_retried', '1') } catch {}
+          startSsoLogin()
+        }, 1200)
+        return () => clearTimeout(t)
+      }
+    } catch {}
+  }, [session.checked, session.authenticated, ssoError, startSsoLogin])
 
   const handleLogout = async () => {
     let ssoLogoutUrl = null
@@ -462,7 +487,7 @@ function AppShell() {
   const hasExcel = exportAllowed && typeof exportConfig?.onExportExcel === 'function'
   const hasPdf = exportAllowed && typeof exportConfig?.onExportPdf === 'function'
 
-  if (!session.checked || (!session.authenticated && !ssoError)) {
+  if (!session.checked || (!session.authenticated && (!ssoError || ssoRetrying))) {
     return (
       <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#0f172a', color: '#e2e8f0', padding: 24, textAlign: 'center' }}>
         <div>Đang đồng bộ phiên đăng nhập tập trung MiniSSO...</div>
@@ -477,8 +502,7 @@ function AppShell() {
           <h3 className="card-title" style={{ marginBottom: 8 }}>MiniInsurance</h3>
           <p className="muted" style={{ marginBottom: 14 }}>Phiên đăng nhập MiniSSO chưa hợp lệ ({ssoError}). Vui lòng đăng nhập lại.</p>
           <div style={{ display: 'grid', gap: 10 }}>
-            <button type="button" className="btn" onClick={startSsoLogin}>Đăng nhập tập trung qua MiniSSO</button>
-            <a href="https://minisso-pw2f.onrender.com/register" style={{ color: 'var(--brand)', fontWeight: 600 }}>Đăng ký tài khoản mới</a>
+            <button type="button" className="btn" onClick={startSsoLogin}>Đăng nhập qua MiniSSO</button>
           </div>
         </div>
       </div>
