@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { api, fmtMoney, getOrgKey, setOrgKey } from './api'
 import { CommandPalette, EnterpriseBarChart, EnterpriseDonutChart, Icon } from './components/EnterprisePrimitives'
 import { Tt78XmlModal } from './components/Tt78XmlModal'
 import { Badge, Flash, Toast } from './components/UiShared'
 import { VinaCopilotDrawer } from './vinacore-ui/components/VinaCopilotDrawer.jsx'
 import { VinaConsentCheckbox, submitVinaConsent } from './vinacore-ui/components/VinaConsentCheckbox.jsx'
-import { VinaAppSwitcherButton, VinaLanguageSwitcher, VinaNotifBell, VinaPageExportProvider, VinaRowDetailHost, VinaWorkflowMap, useVinaI18n, useVinaPageExport, useVinaPageExportContext } from './vinacore-ui/index.js'
+import { VinaSkyTopbar } from './vinacore-ui/components/VinaSkyTopbar.jsx'
+import { VinaLanguageSwitcher, VinaNotifBell, VinaPageExportProvider, VinaRowDetailHost, VinaWorkflowMap, useVinaI18n, useVinaPageExport, useVinaPageExportContext } from './vinacore-ui/index.js'
 import { ClaimsPage } from './pages/ClaimsPage'
 import { ClaimDetailPage } from './pages/ClaimDetailPage'
 import { EndorsementsPage } from './pages/EndorsementsPage'
@@ -68,13 +69,13 @@ const SIDEBAR_GROUPS = [
     { path: '/masters/commission-schemes', label: 'Biểu Hoa hồng TT67', icon: 'fileCheck' },
     { path: '/masters/riders', label: 'Điều khoản Bổ sung (ĐKBS)', icon: 'fileCheck' }
   ]},
-  { group: 'Sau bán, Bồi thường & Báo cáo', items: [
+  { group: 'Bồi thường & Báo cáo', items: [
     { path: '/endorsements', label: 'Sửa đổi bổ sung (SĐBS)', icon: 'edit' },
     { path: '/renewals', label: 'Hàng đợi Tái tục (30/60N)', icon: 'refresh' },
     { path: '/claims', label: 'Giám định & Chi trả 5 bước', icon: 'alert' },
     { path: '/reports', label: '8 Báo cáo, Tỷ lệ bồi thường & TT67', icon: 'barChart' }
   ]},
-  { group: 'Danh mục Đối tác & Quản trị', items: [
+  { group: 'Đối tác & Quản trị', items: [
     { path: '/insurers', label: 'Công ty Bảo hiểm đối tác', icon: 'users' },
     { path: '/masters/agents', label: 'Tư vấn viên & CCĐL BTC', icon: 'users' },
     { path: '/masters/garages', label: 'Xưởng Gara Bảo lãnh', icon: 'building' },
@@ -286,13 +287,9 @@ export default function App() {
 function AppShell() {
   const loc = useLocation()
   const nav = useNavigate()
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [ssoError, setSsoError] = useState(() => {
     try { return new URLSearchParams(window.location.search).get('sso_error') || '' } catch { return '' }
   })
-  const [openGroups, setOpenGroups] = useState([]) // mặc định đóng hết
-  const [mobileNavOpen, setMobileNavOpen] = useState(false)
-  const [navQ, setNavQ] = useState('')
   const [cmdOpen, setCmdOpen] = useState(false)
   const [xmlOpen, setXmlOpen] = useState(false)
   const { t } = useVinaI18n()
@@ -461,17 +458,9 @@ function AppShell() {
   }, [loc.pathname])
 
   useEffect(() => {
-    setMobileNavOpen(false)
-  }, [loc.pathname])
-
-  useEffect(() => {
-    if (navQ.trim()) setOpenGroups(SIDEBAR_GROUPS.map(g => g.group))
-  }, [navQ])
-
-  useEffect(() => {
     const onKey = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setCmdOpen(v => !v) }
-      else if (e.key === 'Escape') { setCmdOpen(false); setMobileNavOpen(false) }
+      else if (e.key === 'Escape') setCmdOpen(false)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -479,6 +468,20 @@ function AppShell() {
 
   const commandItems = useMemo(() =>
     SIDEBAR_GROUPS.flatMap(g => g.items.map(it => ({ ...it, group: g.group }))), [])
+
+  const skyGroups = useMemo(() => {
+    return SIDEBAR_GROUPS.map((grp, idx) => ({
+      id: `ins-grp-${idx}`,
+      label: grp.group,
+      items: grp.items.map(it => ({
+        id: it.path,
+        label: it.label,
+        to: it.path,
+        end: it.path === '/',
+        active: it.path === '/' ? loc.pathname === '/' : (loc.pathname === it.path || loc.pathname.startsWith(`${it.path}/`))
+      }))
+    }))
+  }, [loc.pathname])
 
   const activeItem = useMemo(() => {
     const exact = commandItems.find(it => it.path === loc.pathname)
@@ -490,7 +493,6 @@ function AppShell() {
     return activeMod.items[0]
   }, [commandItems, loc.pathname, activeMod])
   const currentOrg = orgs.find(o => o.isCurrent) || orgs[0]
-  const qLower = navQ.trim().toLowerCase()
 
   const NO_EXPORT_PATHS = ['/orgs']
   const exportAllowed = !NO_EXPORT_PATHS.some(p => loc.pathname === p || loc.pathname.startsWith(`${p}/`))
@@ -520,153 +522,88 @@ function AppShell() {
   }
 
   return (
-    <div className="vc-shell">
+    <div className="vsky-shell">
       <VinaRowDetailHost />
-      <header className="vc-topbar">
-        <div className="vc-topbar-left">
-          <button
-            type="button"
-            className="vc-mobile-toggle"
-            onClick={() => setMobileNavOpen(v => !v)}
-            aria-label="Mở menu"
-            aria-expanded={mobileNavOpen}
-          >
-            {mobileNavOpen ? '✕' : '☰'}
-          </button>
-          <button
-            type="button"
-            className="vc-desktop-toggle"
-            onClick={() => setSidebarCollapsed(v => !v)}
-            aria-label="Thu gọn / mở rộng menu"
-            aria-pressed={sidebarCollapsed}
-          >
-            {sidebarCollapsed ? '☰' : '⇄'}
-          </button>
-          <VinaAppSwitcherButton />
-          <NavLink to="/" className="vc-brand">
-            <div className="vc-brand-mark">MI</div>
-            <div>
-              <div className="vc-brand-name">MiniInsurance</div>
-              <div className="vc-brand-sub">Bảo hiểm Xe &amp; Bồi thường</div>
-            </div>
-          </NavLink>
-        </div>
-        <div className="vc-top-context">
-          <span>{activeMod.label}</span>
-          <span style={{ opacity: 0.45 }}>/</span>
-          <strong>{activeItem.label}</strong>
-        </div>
-        <div className="vc-top-right">
-          <VinaNotifBell />
-          <VinaLanguageSwitcher />
-          {orgs.length > 0 && (
-            <select
-              className="vc-org-select"
-              aria-label="Chọn tổ chức làm việc"
-              value={currentOrg?.apiKey || ''}
-              onChange={(e) => handleSwitchOrg(e.target.value)}
-            >
-              {orgs.map(o => <option key={o.id} value={o.apiKey}>{o.name}</option>)}
-            </select>
-          )}
-          <button type="button" className="vc-top-btn" onClick={() => setCmdOpen(true)}>
-            <Icon name="search" size={14} /><span className="vc-kbd">Ctrl+K</span>
-          </button>
-          <span className="vc-top-btn" style={{ cursor: 'default' }}>
-            {session.tenant ? `[${session.tenant}] ` : ''}{session.name || session.email || 'Tài khoản'}
-          </span>
-          <button type="button" className="vc-top-btn" onClick={handleLogout}>
-            Đăng xuất
-          </button>
-        </div>
-      </header>
+      <VinaSkyTopbar
+        brandName="MiniInsurance"
+        brandSub="Bảo hiểm Xe"
+        brandMark="MI"
+        onBrandClick={() => nav('/')}
+        groups={skyGroups}
+        onNavigate={(item) => item?.to && nav(item.to)}
+        showAppSwitcher={true}
+        rightSlot={
+          <>
+            <VinaNotifBell />
+            <VinaLanguageSwitcher />
+            {orgs.length > 0 && (
+              <select
+                className="vc-org-select"
+                aria-label="Chọn tổ chức làm việc"
+                value={currentOrg?.apiKey || ''}
+                onChange={(e) => handleSwitchOrg(e.target.value)}
+              >
+                {orgs.map(o => <option key={o.id} value={o.apiKey}>{o.name}</option>)}
+              </select>
+            )}
+            <button type="button" className="vc-top-btn" onClick={() => setCmdOpen(true)} title="Tìm nhanh (Ctrl+K)">
+              <Icon name="search" size={14} /><span className="vc-kbd">Ctrl+K</span>
+            </button>
+            <span className="vc-top-btn vc-user-pill" style={{ cursor: 'default' }} title={session.email || session.name || ''}>
+              {session.tenant ? `[${session.tenant}] ` : ''}{session.name || session.email || 'Tài khoản'}
+            </span>
+            <button type="button" className="vc-top-btn" onClick={handleLogout}>
+              Đăng xuất
+            </button>
+          </>
+        }
+      />
 
-      <div className="vc-body">
-        {mobileNavOpen && <div className="vc-mobile-backdrop mobile-nav-backdrop" onClick={() => setMobileNavOpen(false)} aria-hidden="true" />}
-        <aside className={`vc-sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${mobileNavOpen ? 'mobile-open' : ''}`}>
-          <div className="vc-sidebar-head">
-            <span className="vc-sidebar-title">Nghiệp vụ &amp; Master Data</span>
-            <button type="button" className="vc-collapse-btn" onClick={() => setSidebarCollapsed(v => !v)}>{sidebarCollapsed ? '☰' : '⇄'}</button>
-            <button type="button" className="btn xs gray vc-mobile-only" onClick={() => setMobileNavOpen(false)} aria-label="Đóng menu">✕</button>
+      <main className="vsky-main">
+        <div className="vc-subbar">
+          <div className="breadcrumb"><span>{activeMod.label}</span><span>/</span><strong>{activeItem.label}</strong></div>
+          <div className="row">
+            {hasExcel && (
+              <button type="button" className="btn ghost xs" disabled={exporting} onClick={handleExportWorkbook} title={`Xuất Excel (.xlsx) · ${exportConfig?.title || activeItem.label}`}>
+                <Icon name="fileCheck" size={13} /><span>{exporting ? 'Đang xuất...' : 'Xuất Excel (.xlsx)'}</span>
+              </button>
+            )}
+            {hasPdf && (
+              <button type="button" className="btn ghost xs" disabled={exportingPdf} onClick={handleExportPdf} title={`In / Tải PDF · ${exportConfig?.title || activeItem.label}`}>
+                <Icon name="printer" size={13} /><span>{exportingPdf ? 'Đang tạo...' : 'In / Tải PDF'}</span>
+              </button>
+            )}
+            {(hasExcel || hasPdf) && (
+              <button type="button" className="btn ghost xs" onClick={() => setXmlOpen(true)}>
+                <Icon name="fileCheck" size={13} /><span>XML TT78 / Hilo</span>
+              </button>
+            )}
+            {currentOrg && <Badge text={`Tổ chức: ${currentOrg.name}`} css="primary" />}
+            <button type="button" className="btn ghost xs" onClick={() => setConsentOpen(true)} title="Quyền riêng tư tự nguyện NĐ 13/2023">NĐ 13/2023</button>
+            <a className="btn ghost xs" href={session.ssoPortalUrl || 'https://minisso-pw2f.onrender.com/portal'} target="_blank" rel="noreferrer">Portal ↗</a>
           </div>
-          <div className="vc-sidebar-search"><input placeholder="Lọc chức năng / Master..." value={navQ} onChange={e => setNavQ(e.target.value)} /></div>
-          <div className="vc-subnav">
-            {SIDEBAR_GROUPS.map(grp => {
-              const items = grp.items.filter(it => !qLower || it.label.toLowerCase().includes(qLower))
-              if (items.length === 0) return null
-              const isOpen = !!qLower || openGroups.includes(grp.group)
-              return (
-                <div key={grp.group} style={{ marginBottom: 8 }}>
-                  <button
-                    type="button"
-                    className="vc-nav-group"
-                    aria-expanded={isOpen}
-                    onClick={() => setOpenGroups(prev => (prev.includes(grp.group) ? prev.filter(x => x !== grp.group) : [...prev, grp.group]))}
-                  >
-                    <span>{grp.group}</span>
-                    <span className="vc-nav-chev" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
-                  </button>
-                  {isOpen && items.map(it => (
-                    <NavLink key={it.path} to={it.path} end={it.path === '/'} className={({ isActive }) => `vc-sublink ${isActive ? 'active' : ''}`}>
-                      <Icon name={it.icon} size={15} /><span>{it.label}</span>
-                    </NavLink>
-                  ))}
-                </div>
-              )
-            })}
-          </div>
-          <div className="vc-sidebar-foot">
-            <span>{currentOrg ? currentOrg.name : 'Bảo hiểm Ô tô'}</span>
-            <NavLink to="/orgs" style={{ color: 'var(--brand)', fontWeight: 600, textDecoration: 'none' }}>Đổi Org</NavLink>
-          </div>
-        </aside>
-
-        <main className="vc-main">
-          <div className="vc-subbar">
-            <div className="breadcrumb"><span>{activeMod.label}</span><span>/</span><strong>{activeItem.label}</strong></div>
-            <div className="row">
-              {hasExcel && (
-                <button type="button" className="btn ghost xs" disabled={exporting} onClick={handleExportWorkbook} title={`Xuất Excel (.xlsx) · ${exportConfig?.title || activeItem.label}`}>
-                  <Icon name="fileCheck" size={13} /><span>{exporting ? 'Đang xuất...' : 'Xuất Excel (.xlsx)'}</span>
-                </button>
-              )}
-              {hasPdf && (
-                <button type="button" className="btn ghost xs" disabled={exportingPdf} onClick={handleExportPdf} title={`In / Tải PDF · ${exportConfig?.title || activeItem.label}`}>
-                  <Icon name="printer" size={13} /><span>{exportingPdf ? 'Đang tạo...' : 'In / Tải PDF'}</span>
-                </button>
-              )}
-              {(hasExcel || hasPdf) && (
-                <button type="button" className="btn ghost xs" onClick={() => setXmlOpen(true)}>
-                  <Icon name="fileCheck" size={13} /><span>XML TT78 / Hilo</span>
-                </button>
-              )}
-              {currentOrg && <Badge text={`Tổ chức: ${currentOrg.name}`} css="primary" />}
-              <button type="button" className="btn ghost xs" onClick={() => setConsentOpen(true)} title="Quyền riêng tư tự nguyện NĐ 13/2023">NĐ 13/2023</button>
-              <a className="btn ghost xs" href={session.ssoPortalUrl || 'https://minisso-pw2f.onrender.com/portal'} target="_blank" rel="noreferrer">Portal ↗</a>
-            </div>
-          </div>
-          <div className="content-body">
-            {topErr && <Flash msg={{ ok: false, text: topErr }} onClose={() => setTopErr('')} />}
-            <Routes key={orgVersion}>
-              <Route path="/" element={<Dashboard notify={notify} />} />
-              <Route path="/quotes" element={<QuotesPage notify={notify} />} />
-              <Route path="/policies" element={<PoliciesPage notify={notify} />} />
-              <Route path="/policies/new" element={<PolicyDetailPage notify={notify} />} />
-              <Route path="/policies/:id" element={<PolicyDetailPage notify={notify} />} />
-              <Route path="/endorsements" element={<EndorsementsPage notify={notify} />} />
-              <Route path="/renewals" element={<RenewalsPage notify={notify} />} />
-              <Route path="/claims" element={<ClaimsPage notify={notify} />} />
-              <Route path="/claims/new" element={<ClaimDetailPage notify={notify} />} />
-              <Route path="/claims/:id" element={<ClaimDetailPage notify={notify} />} />
-              <Route path="/finance" element={<FinancePage notify={notify} />} />
-              <Route path="/insurers" element={<InsurersPage notify={notify} />} />
-              <Route path="/masters/:resource" element={<MastersPage notify={notify} />} />
-              <Route path="/reports" element={<ReportsPage notify={notify} />} />
-              <Route path="/orgs" element={<OrgsPage notify={notify} onOrgSwitched={() => setOrgVersion(v => v + 1)} />} />
-            </Routes>
-          </div>
-        </main>
-      </div>
+        </div>
+        <div className="content-body">
+          {topErr && <Flash msg={{ ok: false, text: topErr }} onClose={() => setTopErr('')} />}
+          <Routes key={orgVersion}>
+            <Route path="/" element={<Dashboard notify={notify} />} />
+            <Route path="/quotes" element={<QuotesPage notify={notify} />} />
+            <Route path="/policies" element={<PoliciesPage notify={notify} />} />
+            <Route path="/policies/new" element={<PolicyDetailPage notify={notify} />} />
+            <Route path="/policies/:id" element={<PolicyDetailPage notify={notify} />} />
+            <Route path="/endorsements" element={<EndorsementsPage notify={notify} />} />
+            <Route path="/renewals" element={<RenewalsPage notify={notify} />} />
+            <Route path="/claims" element={<ClaimsPage notify={notify} />} />
+            <Route path="/claims/new" element={<ClaimDetailPage notify={notify} />} />
+            <Route path="/claims/:id" element={<ClaimDetailPage notify={notify} />} />
+            <Route path="/finance" element={<FinancePage notify={notify} />} />
+            <Route path="/insurers" element={<InsurersPage notify={notify} />} />
+            <Route path="/masters/:resource" element={<MastersPage notify={notify} />} />
+            <Route path="/reports" element={<ReportsPage notify={notify} />} />
+            <Route path="/orgs" element={<OrgsPage notify={notify} onOrgSwitched={() => setOrgVersion(v => v + 1)} />} />
+          </Routes>
+        </div>
+      </main>
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} items={commandItems} onNavigate={(p) => nav(p)} />
       {xmlOpen && <Tt78XmlModal receiptId={0} onClose={() => setXmlOpen(false)} notify={notify} />}
 
