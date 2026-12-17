@@ -408,7 +408,7 @@ function AppShell() {
     }).catch(() => {})
   }, [])
 
-  useEffect(() => { loadOrgs() }, [loadOrgs, orgVersion])
+  useEffect(() => { if (session.authenticated) loadOrgs() }, [session.authenticated, loadOrgs, orgVersion])
 
   const handleSwitchOrg = async (apiKey) => {
     try {
