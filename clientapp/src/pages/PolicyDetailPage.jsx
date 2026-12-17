@@ -1282,7 +1282,7 @@ function ExistingPolicyWorkspace({ policyId, initialEdit, initialTab, onClearPar
                 <div><label>Hiệu lực đến</label><input type="date" value={editForm.endDate} onChange={e => setEditForm(s => ({ ...s, endDate: e.target.value }))} /></div>
                 <div>
                   <label>Ngân hàng thụ hưởng (Lienholder)</label>
-                  <input value={editForm.lienholderBank} onChange={e => setEditForm(s => ({ ...s, lienholderBank: e.target.value }))} list="lienholder-banks-dl" />
+                  <input data-allow-datalist="true" value={editForm.lienholderBank} onChange={e => setEditForm(s => ({ ...s, lienholderBank: e.target.value }))} list="lienholder-banks-dl" />
                   <datalist id="lienholder-banks-dl">
                     {banks.map(b => <option key={b.id} value={b.bankName} />)}
                   </datalist>
