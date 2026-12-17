@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MiniInsurance.Data;
@@ -8,6 +9,7 @@ using MiniInsurance.Services;
 namespace MiniInsurance.Controllers;
 
 [ApiController]
+[Authorize(Policy = "ApiAccess")]
 [Route("api/v1")]
 [Produces("application/json")]
 public class Wave23Controller(
@@ -68,6 +70,7 @@ public class Wave23Controller(
     }
 
     // ===== PUBLIC QR CERTIFICATE VERIFICATION =====
+    [AllowAnonymous]
     [HttpGet("/api/public/verify-cert")]
     public async Task<IActionResult> VerifyPublicCert([FromQuery] string? code, [FromQuery] string? token)
     {

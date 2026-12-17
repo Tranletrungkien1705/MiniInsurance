@@ -385,7 +385,7 @@ function AppShell() {
 
   useEffect(() => {
     if (session.authenticated) {
-      try { sessionStorage.removeItem('vc_sso_retried') } catch {}
+      try { sessionStorage.removeItem('vc_sso_retried') } catch (err) { console.warn('[App] Không xóa được cờ SSO retry:', err) }
       return
     }
     if (!session.checked) return
@@ -396,12 +396,14 @@ function AppShell() {
     try {
       if (sessionStorage.getItem('vc_sso_retried') !== '1') {
         const t = setTimeout(() => {
-          try { sessionStorage.setItem('vc_sso_retried', '1') } catch {}
+          try { sessionStorage.setItem('vc_sso_retried', '1') } catch (err) { console.warn('[App] Không lưu được cờ SSO retry:', err) }
           startSsoLogin()
         }, 1200)
         return () => clearTimeout(t)
       }
-    } catch {}
+    } catch (err) {
+      console.warn('[App] Không truy cập được sessionStorage cho SSO retry:', err)
+    }
   }, [session.checked, session.authenticated, ssoError, startSsoLogin])
 
   const handleLogout = async () => {

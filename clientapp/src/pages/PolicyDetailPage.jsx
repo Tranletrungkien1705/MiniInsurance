@@ -509,6 +509,7 @@ function CreatePolicyWorkspace({ notify }) {
               <div>
                 <label>Công ty Bảo hiểm *</label>
                 <select value={f.insurerId} onChange={e => up('insurerId', e.target.value)}>
+                  {insurers.length === 0 && <option value="">-- Chưa có đối tác bảo hiểm --</option>}
                   {insurers.map(i => <option key={i.id} value={i.id}>{i.name} ({i.commissionRatePct}% HH)</option>)}
                 </select>
               </div>
@@ -1258,6 +1259,7 @@ function ExistingPolicyWorkspace({ policyId, initialEdit, initialTab, onClearPar
                 <div>
                   <label>Công ty BH</label>
                   <select value={editForm.insurerId} onChange={e => setEditForm(s => ({ ...s, insurerId: e.target.value }))}>
+                    {insurers.length === 0 && <option value="">-- Chưa có đối tác bảo hiểm --</option>}
                     {insurers.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
                   </select>
                 </div>

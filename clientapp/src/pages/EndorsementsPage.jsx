@@ -176,6 +176,7 @@ export function EndorsementsPage({ notify }) {
             <div style={{ gridColumn: '1 / -1' }}>
               <label>Hợp đồng gốc *</label>
               <select value={f.policyId} onChange={e => setF({ ...f, policyId: e.target.value })}>
+                {policies.length === 0 && <option value="">-- Chưa có hợp đồng bảo hiểm --</option>}
                 {policies.map(p => <option key={p.id} value={p.id}>{p.code} — {p.customerName} ({p.vehiclePlate})</option>)}
               </select>
             </div>

@@ -90,6 +90,7 @@ var apiAccessPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicy
     .Build();
 builder.Services.AddAuthorization(o =>
 {
+    o.AddPolicy("ApiAccess", apiAccessPolicy);
     o.FallbackPolicy = apiAccessPolicy;
 });
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p

@@ -274,7 +274,7 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
             var kw = $"%{q.Trim()}%";
             query = query.Where(e => EF.Functions.Like(e.Code, kw) || EF.Functions.Like(e.AfterSummary, kw) || EF.Functions.Like(e.BeforeSummary, kw));
         }
-        return await query.OrderByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id).ToListAsync();
+        return await query.AsNoTracking().OrderByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id).ToListAsync();
     }
 
     public async Task<(bool ok, string msg, PolicyEndorsement? item)> CreateEndorsementAsync(int policyId, EndorsementCreateReq req)
@@ -452,12 +452,12 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
             var kw = $"%{q.Trim()}%";
             query = query.Where(c => EF.Functions.Like(c.Code, kw) || (c.Note != null && EF.Functions.Like(c.Note, kw)));
         }
-        return await query.OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id).ToListAsync();
+        return await query.AsNoTracking().OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id).ToListAsync();
     }
 
     public async Task<int> SyncCommissionLedgersAsync()
     {
-        var policies = await db.Policies.Include(p => p.Insurer).Include(p => p.Receipts).Where(p => p.Status == PolicyStatus.Active || p.Status == PolicyStatus.Expired).ToListAsync();
+        var policies = await db.Policies.AsNoTracking().Include(p => p.Insurer).Include(p => p.Receipts).Where(p => p.Status == PolicyStatus.Active || p.Status == PolicyStatus.Expired).ToListAsync();
         var existingPolicyIds = (await db.CommissionLedgers.Select(c => c.PolicyId).ToListAsync()).ToHashSet();
         var count = await db.CommissionLedgers.AsNoTracking().CountAsync();
         var added = 0;
@@ -505,7 +505,7 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
         var query = db.InsurerBordereaux.AsNoTracking();
         if (insurerId.HasValue && insurerId.Value > 0) query = query.Where(b => b.InsurerId == insurerId.Value);
         if (!string.IsNullOrWhiteSpace(status)) query = query.Where(b => b.Status == status.Trim());
-        return await query.OrderByDescending(b => b.CreatedAt).ThenByDescending(b => b.Id).ToListAsync();
+        return await query.AsNoTracking().OrderByDescending(b => b.CreatedAt).ThenByDescending(b => b.Id).ToListAsync();
     }
 
     public async Task<(bool ok, string msg, InsurerBordereau? item)> GenerateBordereauAsync(int insurerId, DateTime? from, DateTime? to, string? note)
@@ -515,7 +515,7 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
 
         var f = (from ?? DateTime.Today.AddDays(-30)).Date;
         var t = (to ?? DateTime.Today).Date;
-        var pols = await db.Policies.Include(p => p.Receipts)
+        var pols = await db.Policies.AsNoTracking().Include(p => p.Receipts)
             .Where(p => p.InsurerId == insurerId && p.Status != PolicyStatus.Cancelled)
             .ToListAsync();
 
@@ -616,7 +616,7 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
 
             "commissions" => BuildCommissionsBiReport(summary, await db.CommissionLedgers.AsNoTracking().OrderByDescending(c => c.CreatedAt).ToListAsync()),
 
-            "aging-bordereaux" => BuildAgingBordereauxBiReport(policies, await db.InsurerBordereaux.AsNoTracking().OrderByDescending(b => b.CreatedAt).ToListAsync(), await db.Insurers.ToListAsync()),
+            "aging-bordereaux" => BuildAgingBordereauxBiReport(policies, await db.InsurerBordereaux.AsNoTracking().OrderByDescending(b => b.CreatedAt).ToListAsync(), await db.Insurers.AsNoTracking().ToListAsync()),
 
             "renewals" => BuildRenewalsBiReport(policies, await db.RenewalTasks.AsNoTracking().ToListAsync(), today),
 

@@ -284,7 +284,7 @@ public class InsuranceService(AppDbContext db) : IInsuranceService
             var kw = $"%{q.Trim()}%";
             query = query.Where(i => EF.Functions.Like(i.Code, kw) || EF.Functions.Like(i.Name, kw) || (i.TaxCode != null && EF.Functions.Like(i.TaxCode, kw)));
         }
-        return await query.OrderByDescending(i => i.IsDefault).ThenBy(i => i.Name).ToListAsync();
+        return await query.AsNoTracking().OrderByDescending(i => i.IsDefault).ThenBy(i => i.Name).ToListAsync();
     }
 
     public async Task<int> CreateInsurerAsync(Insurer i)
@@ -379,7 +379,7 @@ public class InsuranceService(AppDbContext db) : IInsuranceService
             var kw = $"%{q.Trim()}%";
             query = query.Where(p => EF.Functions.Like(p.Code, kw) || EF.Functions.Like(p.VehiclePlate, kw) || EF.Functions.Like(p.CustomerName, kw));
         }
-        var list = await query.ToListAsync();
+        var list = await query.AsNoTracking().ToListAsync();
         return list.OrderByDescending(p => p.CreatedAt).ThenByDescending(p => p.Id).ToList();
     }
 
@@ -721,10 +721,11 @@ public class InsuranceService(AppDbContext db) : IInsuranceService
     public async Task<List<RenewalItemDto>> GetRenewalsAsync(string? window = "all", string? q = null)
     {
         var today = DateTime.Today;
-        var policies = await db.Policies.AsNoTracking()
+        var policies = await db.Policies
             .Include(p => p.Insurer)
             .Include(p => p.Claims)
             .Where(p => p.Status != PolicyStatus.Cancelled && p.Status != PolicyStatus.Quoted)
+            .AsNoTracking()
             .ToListAsync();
 
         var childByParent = policies
@@ -888,7 +889,7 @@ public class InsuranceService(AppDbContext db) : IInsuranceService
             var kw = $"%{q.Trim()}%";
             query = query.Where(c => EF.Functions.Like(c.Code, kw) || EF.Functions.Like(c.Policy.Code, kw) || EF.Functions.Like(c.Policy.VehiclePlate, kw) || EF.Functions.Like(c.Policy.CustomerName, kw));
         }
-        var list = await query.ToListAsync();
+        var list = await query.AsNoTracking().ToListAsync();
         return list.OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id).ToList();
     }
 

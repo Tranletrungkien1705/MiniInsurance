@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MiniInsurance.Data;
@@ -7,6 +8,7 @@ using MiniInsurance.Services;
 namespace MiniInsurance.Controllers;
 
 [ApiController]
+[Authorize(Policy = "ApiAccess")]
 [Route("api/v1")]
 [Produces("application/json")]
 public class ApiV1Controller(
@@ -36,7 +38,7 @@ public class ApiV1Controller(
             var kw = $"%{q.Trim()}%";
             query = query.Where(o => EF.Functions.Like(o.Name, kw) || EF.Functions.Like(o.Code, kw) || EF.Functions.Like(o.ApiKey, kw));
         }
-        var rows = (await query.OrderBy(o => o.CreatedAt).ToListAsync())
+        var rows = (await query.AsNoTracking().OrderBy(o => o.CreatedAt).ToListAsync())
             .Select(o => new
             {
                 o.Id, o.Name, o.Code, o.TaxCode, o.Address, o.ApiKey,

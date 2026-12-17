@@ -194,6 +194,7 @@ export function FinancePage({ notify }) {
             <div>
               <label>Hãng Bảo hiểm *</label>
               <select value={genForm.insurerId} onChange={e => setGenForm({ ...genForm, insurerId: e.target.value })}>
+                {insurers.length === 0 && <option value="">-- Chưa có đối tác bảo hiểm --</option>}
                 {insurers.map(i => <option key={i.id} value={i.id}>{i.code} — {i.name}</option>)}
               </select>
             </div>

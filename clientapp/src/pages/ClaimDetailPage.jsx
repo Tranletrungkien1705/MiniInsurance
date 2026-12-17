@@ -511,14 +511,24 @@ function ExistingClaimWorkspace({ claimId, initialTab, initialEdit, notify, nav 
     setCustomPhotos(next)
     setUploadDraft('')
     setUploadCaption('Ảnh hiện trường bổ sung')
-    try { localStorage.setItem(photoStorageKey, JSON.stringify(next)) } catch {}
-    flash(true, 'Đã thêm ảnh hiện trường vào hồ sơ giám định.')
+    try {
+      localStorage.setItem(photoStorageKey, JSON.stringify(next))
+      flash(true, 'Đã thêm ảnh hiện trường vào hồ sơ giám định.')
+    } catch (err) {
+      console.warn('[ClaimDetailPage] Không lưu được ảnh hiện trường vào localStorage:', err)
+      flash(false, 'Đã thêm ảnh tạm trên giao diện nhưng không lưu được vào bộ nhớ trình duyệt (có thể vượt dung lượng).')
+    }
   }
 
   const removeCustomPhoto = (pid) => {
     const next = customPhotos.filter(x => x.id !== pid)
     setCustomPhotos(next)
-    try { localStorage.setItem(photoStorageKey, JSON.stringify(next)) } catch {}
+    try {
+      localStorage.setItem(photoStorageKey, JSON.stringify(next))
+    } catch (err) {
+      console.warn('[ClaimDetailPage] Không cập nhật được danh sách ảnh trong localStorage:', err)
+      flash(false, 'Đã xóa ảnh trên giao diện nhưng không đồng bộ được bộ nhớ trình duyệt.')
+    }
   }
 
   const matchedBank = useMemo(() => {

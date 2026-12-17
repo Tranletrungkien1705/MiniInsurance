@@ -45,7 +45,9 @@ async function fetchBlob(path, fallbackFilename) {
     try {
       const data = await res.json()
       if (data?.error) msg = data.error
-    } catch {}
+    } catch (err) {
+      console.warn('[api.fetchBlob] Không đọc được JSON lỗi phản hồi:', err)
+    }
     throw new Error(msg)
   }
   const blob = await res.blob()
