@@ -329,7 +329,7 @@ public sealed class OpenFnolClaimDraftTool(IServiceScopeFactory scopeFactory, IH
             var plateHint = InsuranceCopilotScopeHelper.GetArg(arguments, "plate")
                 ?? InsuranceCopilotScopeHelper.ExtractPlate(queryText);
 
-            var activePolicies = await db.Policies
+            var activePolicies = await db.Policies.AsNoTracking()
                 .Where(p => p.Status == PolicyStatus.Active && p.UnderwritingStatus == UnderwritingStatus.Approved)
                 .OrderByDescending(p => p.Id)
                 .ToListAsync(ct);

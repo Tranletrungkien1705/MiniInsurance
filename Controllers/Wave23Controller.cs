@@ -317,7 +317,7 @@ public class Wave23Controller(
         var b = await db.InsurerBordereaux.FirstOrDefaultAsync(x => x.Id == id);
         if (b == null) return NotFound(new { error = "Không tìm thấy bảng kê Bordereau." });
         var ins = await db.Insurers.FirstOrDefaultAsync(i => i.Id == b.InsurerId);
-        var ledgers = await db.CommissionLedgers.Where(l => l.InsurerId == b.InsurerId).ToListAsync();
+        var ledgers = await db.CommissionLedgers.AsNoTracking().Where(l => l.InsurerId == b.InsurerId).ToListAsync();
         return File(exportSvc.BuildBordereauWorkbook(b, ins, ledgers), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"{b.Code}.xlsx");
     }
 
@@ -327,7 +327,7 @@ public class Wave23Controller(
         var b = await db.InsurerBordereaux.FirstOrDefaultAsync(x => x.Id == id);
         if (b == null) return NotFound(new { error = "Không tìm thấy bảng kê Bordereau." });
         var ins = await db.Insurers.FirstOrDefaultAsync(i => i.Id == b.InsurerId);
-        var ledgers = await db.CommissionLedgers.Where(l => l.InsurerId == b.InsurerId).ToListAsync();
+        var ledgers = await db.CommissionLedgers.AsNoTracking().Where(l => l.InsurerId == b.InsurerId).ToListAsync();
         return File(exportSvc.BuildBordereauPdf(b, ins, ledgers), "application/pdf", $"{b.Code}.pdf");
     }
 
@@ -386,7 +386,7 @@ public class Wave23Controller(
     [HttpGet("orgs/export.xlsx")]
     public async Task<IActionResult> ExportOrgsXlsx()
     {
-        var list = await db.Orgs.IgnoreQueryFilters().OrderBy(o => o.CreatedAt).ToListAsync();
+        var list = await db.Orgs.AsNoTracking().IgnoreQueryFilters().OrderBy(o => o.CreatedAt).ToListAsync();
         var bytes = exportSvc.BuildMasterWorkbook("ToChucMultiTenant",
             ["Mã", "Tên tổ chức / Chi nhánh", "MST", "Địa chỉ", "Hạn mức duyệt L1", "Trạng thái"],
             [14, 30, 16, 34, 18, 14],
@@ -397,7 +397,7 @@ public class Wave23Controller(
     [HttpGet("orgs/export.pdf")]
     public async Task<IActionResult> ExportOrgsPdf()
     {
-        var list = await db.Orgs.IgnoreQueryFilters().OrderBy(o => o.CreatedAt).ToListAsync();
+        var list = await db.Orgs.AsNoTracking().IgnoreQueryFilters().OrderBy(o => o.CreatedAt).ToListAsync();
         var bytes = exportSvc.BuildMasterTablePdf("MASTER DATA · MULTI-TENANT", "DANH SÁCH TỔ CHỨC & CHI NHÁNH ĐẠI LÝ", "Cô lập dữ liệu theo OrgId / X-Api-Key",
             ["Mã", "Tên tổ chức", "MST", "Địa chỉ", "Hạn mức L1", "Trạng thái"],
             [0.9f, 1.9f, 1.0f, 2.0f, 1.1f, 0.9f],
@@ -433,7 +433,7 @@ public class Wave23Controller(
     [HttpGet("masters/customers")]
     public async Task<IActionResult> GetCustomers([FromQuery] string? q, [FromQuery] int page = 1, [FromQuery] int pageSize = 15)
     {
-        var query = db.Customers.AsQueryable();
+        var query = db.Customers.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(q)) { var kw = $"%{q.Trim()}%"; query = query.Where(c => EF.Functions.Like(c.FullName, kw) || EF.Functions.Like(c.IdentityOrTaxNo, kw) || EF.Functions.Like(c.Phone, kw) || EF.Functions.Like(c.CustomerCode, kw)); }
         return Ok(Paged(await query.OrderBy(c => c.CustomerCode).ToListAsync(), page, pageSize));
     }
@@ -476,7 +476,7 @@ public class Wave23Controller(
     [HttpGet("masters/vehicles")]
     public async Task<IActionResult> GetVehicles([FromQuery] string? q, [FromQuery] int page = 1, [FromQuery] int pageSize = 15)
     {
-        var query = db.Vehicles.AsQueryable();
+        var query = db.Vehicles.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(q)) { var kw = $"%{q.Trim()}%"; query = query.Where(v => EF.Functions.Like(v.PlateNumber, kw) || EF.Functions.Like(v.Model, kw) || (v.VinNumber != null && EF.Functions.Like(v.VinNumber, kw))); }
         return Ok(Paged(await query.OrderBy(v => v.PlateNumber).ToListAsync(), page, pageSize));
     }
@@ -518,7 +518,7 @@ public class Wave23Controller(
     [HttpGet("masters/tariffs")]
     public async Task<IActionResult> GetTariffs([FromQuery] string? q, [FromQuery] int page = 1, [FromQuery] int pageSize = 15)
     {
-        var query = db.ProductTariffs.AsQueryable();
+        var query = db.ProductTariffs.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(q)) { var kw = $"%{q.Trim()}%"; query = query.Where(t => EF.Functions.Like(t.ProductCode, kw) || EF.Functions.Like(t.ProductName, kw)); }
         return Ok(Paged(await query.OrderBy(t => t.ProductCode).ToListAsync(), page, pageSize));
     }
@@ -560,7 +560,7 @@ public class Wave23Controller(
     [HttpGet("masters/riders")]
     public async Task<IActionResult> GetRiders([FromQuery] string? q, [FromQuery] int page = 1, [FromQuery] int pageSize = 15)
     {
-        var query = db.CoverageRiders.AsQueryable();
+        var query = db.CoverageRiders.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(q)) { var kw = $"%{q.Trim()}%"; query = query.Where(r => EF.Functions.Like(r.Code, kw) || EF.Functions.Like(r.Name, kw)); }
         return Ok(Paged(await query.OrderBy(r => r.Code).ToListAsync(), page, pageSize));
     }
@@ -601,7 +601,7 @@ public class Wave23Controller(
     [HttpGet("masters/agents")]
     public async Task<IActionResult> GetAgents([FromQuery] string? q, [FromQuery] int page = 1, [FromQuery] int pageSize = 15)
     {
-        var query = db.BrokerAgents.AsQueryable();
+        var query = db.BrokerAgents.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(q)) { var kw = $"%{q.Trim()}%"; query = query.Where(a => EF.Functions.Like(a.FullName, kw) || EF.Functions.Like(a.AgentCode, kw) || EF.Functions.Like(a.AgentLicenseNo, kw)); }
         return Ok(Paged(await query.OrderBy(a => a.AgentCode).ToListAsync(), page, pageSize));
     }
@@ -642,7 +642,7 @@ public class Wave23Controller(
     [HttpGet("masters/garages")]
     public async Task<IActionResult> GetGarages([FromQuery] string? q, [FromQuery] int page = 1, [FromQuery] int pageSize = 15)
     {
-        var query = db.Garages.AsQueryable();
+        var query = db.Garages.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(q)) { var kw = $"%{q.Trim()}%"; query = query.Where(g => EF.Functions.Like(g.Name, kw) || EF.Functions.Like(g.GarageCode, kw)); }
         return Ok(Paged(await query.OrderBy(g => g.GarageCode).ToListAsync(), page, pageSize));
     }
@@ -684,7 +684,7 @@ public class Wave23Controller(
     [HttpGet("masters/banks")]
     public async Task<IActionResult> GetBanks([FromQuery] string? q, [FromQuery] int page = 1, [FromQuery] int pageSize = 15)
     {
-        var query = db.BankLienholders.AsQueryable();
+        var query = db.BankLienholders.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(q)) { var kw = $"%{q.Trim()}%"; query = query.Where(b => EF.Functions.Like(b.BankCode, kw) || EF.Functions.Like(b.BankName, kw)); }
         return Ok(Paged(await query.OrderBy(b => b.BankCode).ToListAsync(), page, pageSize));
     }
@@ -725,7 +725,7 @@ public class Wave23Controller(
     public async Task<IActionResult> GetCommissionSchemes([FromQuery] int page = 1, [FromQuery] int pageSize = 15)
     {
         var insMap = await db.Insurers.ToDictionaryAsync(i => i.Id, i => i.Name);
-        var list = (await db.CommissionSchemes.OrderBy(c => c.Id).ToListAsync())
+        var list = (await db.CommissionSchemes.AsNoTracking().OrderBy(c => c.Id).ToListAsync())
             .Select(c => new
             {
                 c.Id, c.InsurerId, insurerName = insMap.GetValueOrDefault(c.InsurerId, ""),
@@ -773,11 +773,11 @@ public class Wave23Controller(
     // AuditLogs & Outbox paged
     [HttpGet("masters/audit-logs")]
     public async Task<IActionResult> GetAuditLogs([FromQuery] int page = 1, [FromQuery] int pageSize = 15)
-        => Ok(Paged(await db.AuditLogs.OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Id).ToListAsync(), page, pageSize));
+        => Ok(Paged(await db.AuditLogs.AsNoTracking().OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Id).ToListAsync(), page, pageSize));
 
     [HttpGet("masters/outbox")]
     public async Task<IActionResult> GetOutbox([FromQuery] int page = 1, [FromQuery] int pageSize = 15)
-        => Ok(Paged(await db.IntegrationOutboxes.OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.Id).ToListAsync(), page, pageSize));
+        => Ok(Paged(await db.IntegrationOutboxes.AsNoTracking().OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.Id).ToListAsync(), page, pageSize));
 
     // Unified Master XLSX & PDF Exports for all 8 new Master resources
     [HttpGet("masters/{resource}/export.xlsx")]
@@ -800,7 +800,7 @@ public class Wave23Controller(
         {
             case "customers":
             {
-                var list = await db.Customers.OrderBy(c => c.CustomerCode).ToListAsync();
+                var list = await db.Customers.AsNoTracking().OrderBy(c => c.CustomerCode).ToListAsync();
                 return ("KhachHang", "DANH MỤC KHÁCH HÀNG / CHỦ XE (KYC)",
                     ["Mã KH", "Loại", "Họ tên / Doanh nghiệp", "CCCD / MST", "SĐT", "Tỉnh/TP", "Hạng KH", "KYC"],
                     [12, 14, 28, 16, 14, 14, 14, 12], [0.8f, 0.9f, 2.0f, 1.2f, 1.0f, 1.0f, 0.9f, 0.8f],
@@ -809,7 +809,7 @@ public class Wave23Controller(
             }
             case "vehicles":
             {
-                var list = await db.Vehicles.OrderBy(v => v.PlateNumber).ToListAsync();
+                var list = await db.Vehicles.AsNoTracking().OrderBy(v => v.PlateNumber).ToListAsync();
                 return ("PhuongTien", "DANH MỤC PHƯƠNG TIỆN & SỐ KHUNG VIN",
                     ["Biển số", "Số khung VIN", "Mẫu xe", "Năm SX", "Loại xe", "Giá trị ước tính", "NCB", "Xe điện EV"],
                     [15, 22, 26, 10, 16, 18, 8, 12], [1.0f, 1.5f, 1.8f, 0.7f, 1.1f, 1.2f, 0.6f, 0.8f],
@@ -818,7 +818,7 @@ public class Wave23Controller(
             }
             case "tariffs":
             {
-                var list = await db.ProductTariffs.OrderBy(t => t.ProductCode).ToListAsync();
+                var list = await db.ProductTariffs.AsNoTracking().OrderBy(t => t.ProductCode).ToListAsync();
                 return ("BieuPhi", "MA TRẬN BIỂU PHÍ SẢN PHẨM BẢO HIỂM",
                     ["Mã SP", "Tên gói sản phẩm", "Loại hình", "Hạng xe", "Mục đích", "Phí cố định", "Tỷ lệ %", "Tối thiểu"],
                     [16, 30, 18, 16, 16, 16, 10, 16], [1.1f, 2.2f, 1.2f, 1.1f, 1.0f, 1.1f, 0.7f, 1.1f],
@@ -827,7 +827,7 @@ public class Wave23Controller(
             }
             case "riders":
             {
-                var list = await db.CoverageRiders.OrderBy(r => r.Code).ToListAsync();
+                var list = await db.CoverageRiders.AsNoTracking().OrderBy(r => r.Code).ToListAsync();
                 return ("DieuKhoanBoSung", "ĐIỀU KHOẢN BỔ SUNG (ĐKBS) & KHẤU TRỪ",
                     ["Mã ĐKBS", "Tên điều khoản", "Cách tính", "Tỷ lệ / Phí", "Phí tối thiểu", "Khấu trừ", "Tóm tắt"],
                     [12, 30, 18, 14, 16, 16, 36], [0.9f, 2.0f, 1.2f, 0.9f, 1.0f, 1.0f, 2.4f],
@@ -836,7 +836,7 @@ public class Wave23Controller(
             }
             case "agents":
             {
-                var list = await db.BrokerAgents.OrderBy(a => a.AgentCode).ToListAsync();
+                var list = await db.BrokerAgents.AsNoTracking().OrderBy(a => a.AgentCode).ToListAsync();
                 return ("TuVanVien", "TƯ VẤN VIÊN, ĐẠI LÝ & CHỨNG CHỈ BTC",
                     ["Mã TVV", "Họ tên", "SĐT", "Kênh bán", "Số CCĐL BTC", "Hạn CCĐL", "Ngân hàng"],
                     [12, 24, 14, 16, 18, 14, 18], [0.9f, 1.6f, 1.0f, 1.1f, 1.2f, 1.0f, 1.2f],
@@ -845,7 +845,7 @@ public class Wave23Controller(
             }
             case "garages":
             {
-                var list = await db.Garages.OrderBy(g => g.GarageCode).ToListAsync();
+                var list = await db.Garages.AsNoTracking().OrderBy(g => g.GarageCode).ToListAsync();
                 return ("GaraLienKet", "XƯỞNG SỬA CHỮA & GARA BẢO LÃNH",
                     ["Mã Gara", "Tên xưởng", "Phân hạng", "Tỉnh/TP", "Hotline", "Đơn giá công", "TAT (ngày)", "Bảo lãnh TT"],
                     [14, 28, 16, 14, 14, 16, 12, 12], [1.0f, 2.0f, 1.1f, 1.0f, 1.0f, 1.1f, 0.8f, 0.9f],
@@ -854,7 +854,7 @@ public class Wave23Controller(
             }
             case "banks":
             {
-                var list = await db.BankLienholders.OrderBy(b => b.BankCode).ToListAsync();
+                var list = await db.BankLienholders.AsNoTracking().OrderBy(b => b.BankCode).ToListAsync();
                 return ("NganHangThuHuong", "NGÂN HÀNG & TỔ CHỨC TÍN DỤNG THỤ HƯỞNG",
                     ["Mã NH", "Tên Ngân hàng", "Chi nhánh", "Hotline", "Ngưỡng giải chấp", "Điều khoản thụ hưởng"],
                     [10, 32, 20, 14, 18, 42], [0.8f, 2.0f, 1.3f, 1.0f, 1.2f, 2.5f],
@@ -863,7 +863,7 @@ public class Wave23Controller(
             }
             default:
             {
-                var list = await db.CommissionSchemes.OrderBy(c => c.Id).ToListAsync();
+                var list = await db.CommissionSchemes.AsNoTracking().OrderBy(c => c.Id).ToListAsync();
                 var insMap = await db.Insurers.ToDictionaryAsync(i => i.Id, i => i.Name);
                 return ("BieuHoaHong", "CẤU HÌNH BIỂU HOA HỒNG ĐẠI LÝ (TT67/2023)",
                     ["ID", "Hãng BH", "Loại hình", "Kênh", "HH Hãng (%)", "Trần luật (%)", "Chia TVV (%)", "Clawback (N)"],

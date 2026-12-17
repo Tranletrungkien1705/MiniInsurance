@@ -30,7 +30,7 @@ public class ApiV1Controller(
     [HttpGet("orgs")]
     public async Task<IActionResult> Orgs([FromQuery] string? q, [FromQuery] int? page, [FromQuery] int pageSize = 15)
     {
-        var query = db.Orgs.IgnoreQueryFilters().AsQueryable();
+        var query = db.Orgs.AsNoTracking().IgnoreQueryFilters().AsQueryable();
         if (!string.IsNullOrWhiteSpace(q))
         {
             var kw = $"%{q.Trim()}%";

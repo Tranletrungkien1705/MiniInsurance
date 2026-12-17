@@ -117,9 +117,10 @@ public sealed class InsurancePdfWriter : IDisposable
             {
                 GlobalFontSettings.FontResolver = new SystemTrueTypeFontResolver();
             }
-            catch (InvalidOperationException)
+            catch (InvalidOperationException ex)
             {
                 // Font resolver already locked by host process or sibling PdfSharpCore writer.
+                Console.Error.WriteLine($"[MiniInsurance] InsurancePdfWriter.EnsureFontResolver: {ex.Message}");
             }
             _fontResolverInitialized = true;
         }

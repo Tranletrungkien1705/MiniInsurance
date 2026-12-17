@@ -118,10 +118,10 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
 {
     public async Task<List<QuoteMatrixRowDto>> CalculateQuoteMatrixAsync(QuoteMatrixReq req)
     {
-        var insurers = await db.Insurers.Where(i => i.IsActive).OrderByDescending(i => i.IsDefault).ThenBy(i => i.Name).ToListAsync();
-        if (insurers.Count == 0) insurers = await db.Insurers.OrderBy(i => i.Name).ToListAsync();
+        var insurers = await db.Insurers.AsNoTracking().Where(i => i.IsActive).OrderByDescending(i => i.IsDefault).ThenBy(i => i.Name).ToListAsync();
+        if (insurers.Count == 0) insurers = await db.Insurers.AsNoTracking().OrderBy(i => i.Name).ToListAsync();
 
-        var tariffs = await db.ProductTariffs.Where(t => t.IsActive).ToListAsync();
+        var tariffs = await db.ProductTariffs.AsNoTracking().Where(t => t.IsActive).ToListAsync();
         var isCommercial = !string.Equals(req.UsageType, "NonCommercial", StringComparison.OrdinalIgnoreCase);
         var insType = (InsuranceType)req.Type;
         var baseline = baseSvc.CalculatePremium(
@@ -226,7 +226,7 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
         var vehicle = await db.Vehicles.FirstOrDefaultAsync(v =>
             v.NormalizedPlate == norm || (v.VinNumber != null && v.VinNumber.ToUpper() == norm));
 
-        var allPolicies = await db.Policies.Include(p => p.Insurer).Include(p => p.Receipts).ToListAsync();
+        var allPolicies = await db.Policies.AsNoTracking().Include(p => p.Insurer).Include(p => p.Receipts).ToListAsync();
         var matching = allPolicies
             .Where(p => InsuranceService.NormalizePlate(p.VehiclePlate) == norm || (vehicle != null && InsuranceService.NormalizePlate(p.VehiclePlate) == vehicle.NormalizedPlate))
             .OrderBy(p => p.Status == PolicyStatus.Active ? 0 : 1)
@@ -266,7 +266,7 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
 
     public async Task<List<PolicyEndorsement>> GetEndorsementsAsync(int? policyId, string? status, string? q)
     {
-        var query = db.PolicyEndorsements.AsQueryable();
+        var query = db.PolicyEndorsements.AsNoTracking();
         if (policyId.HasValue && policyId.Value > 0) query = query.Where(e => e.PolicyId == policyId.Value);
         if (!string.IsNullOrWhiteSpace(status)) query = query.Where(e => e.Status == status.Trim());
         if (!string.IsNullOrWhiteSpace(q))
@@ -318,7 +318,7 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
                 break;
         }
 
-        var count = await db.PolicyEndorsements.CountAsync();
+        var count = await db.PolicyEndorsements.AsNoTracking().CountAsync();
         var item = new PolicyEndorsement
         {
             PolicyId = policyId,
@@ -444,7 +444,7 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
 
     public async Task<List<CommissionLedger>> GetCommissionLedgersAsync(int? insurerId, string? status, string? q)
     {
-        var query = db.CommissionLedgers.AsQueryable();
+        var query = db.CommissionLedgers.AsNoTracking();
         if (insurerId.HasValue && insurerId.Value > 0) query = query.Where(c => c.InsurerId == insurerId.Value);
         if (!string.IsNullOrWhiteSpace(status)) query = query.Where(c => c.Status == status.Trim());
         if (!string.IsNullOrWhiteSpace(q))
@@ -459,7 +459,7 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
     {
         var policies = await db.Policies.Include(p => p.Insurer).Include(p => p.Receipts).Where(p => p.Status == PolicyStatus.Active || p.Status == PolicyStatus.Expired).ToListAsync();
         var existingPolicyIds = (await db.CommissionLedgers.Select(c => c.PolicyId).ToListAsync()).ToHashSet();
-        var count = await db.CommissionLedgers.CountAsync();
+        var count = await db.CommissionLedgers.AsNoTracking().CountAsync();
         var added = 0;
         foreach (var p in policies)
         {
@@ -502,7 +502,7 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
 
     public async Task<List<InsurerBordereau>> GetBordereauxAsync(int? insurerId, string? status)
     {
-        var query = db.InsurerBordereaux.AsQueryable();
+        var query = db.InsurerBordereaux.AsNoTracking();
         if (insurerId.HasValue && insurerId.Value > 0) query = query.Where(b => b.InsurerId == insurerId.Value);
         if (!string.IsNullOrWhiteSpace(status)) query = query.Where(b => b.Status == status.Trim());
         return await query.OrderByDescending(b => b.CreatedAt).ThenByDescending(b => b.Id).ToListAsync();
@@ -525,7 +525,7 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
         var retained = Math.Round(netBase * (Math.Min(20m, ins.CommissionRatePct) / 100m), 0);
         var netPayable = Math.Max(0m, totalCollected - retained);
 
-        var idx = await db.InsurerBordereaux.CountAsync() + 1;
+        var idx = await db.InsurerBordereaux.AsNoTracking().CountAsync() + 1;
         var item = new InsurerBordereau
         {
             InsurerId = ins.Id,
@@ -566,7 +566,7 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
     {
         var key = reportKey.Trim().ToLowerInvariant();
         var summary = await baseSvc.GetCommissionLossRatioReportAsync(from, to, insurerId);
-        var policies = await db.Policies.Include(p => p.Insurer).Include(p => p.Receipts).Include(p => p.Claims).ToListAsync();
+        var policies = await db.Policies.AsNoTracking().Include(p => p.Insurer).Include(p => p.Receipts).Include(p => p.Claims).ToListAsync();
         if (insurerId.HasValue && insurerId.Value > 0) policies = policies.Where(p => p.InsurerId == insurerId.Value).ToList();
         var claims = policies.SelectMany(p => p.Claims).ToList();
         var today = DateTime.Today;
@@ -614,15 +614,15 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
                 }).ToList(),
                 summary.ByInsurer.Select(b => (b.Code, b.LossRatioPct, b.HighLossAlert ? "#dc2626" : "#0f766e")).ToList()),
 
-            "commissions" => BuildCommissionsBiReport(summary, await db.CommissionLedgers.OrderByDescending(c => c.CreatedAt).ToListAsync()),
+            "commissions" => BuildCommissionsBiReport(summary, await db.CommissionLedgers.AsNoTracking().OrderByDescending(c => c.CreatedAt).ToListAsync()),
 
-            "aging-bordereaux" => BuildAgingBordereauxBiReport(policies, await db.InsurerBordereaux.OrderByDescending(b => b.CreatedAt).ToListAsync(), await db.Insurers.ToListAsync()),
+            "aging-bordereaux" => BuildAgingBordereauxBiReport(policies, await db.InsurerBordereaux.AsNoTracking().OrderByDescending(b => b.CreatedAt).ToListAsync(), await db.Insurers.ToListAsync()),
 
-            "renewals" => BuildRenewalsBiReport(policies, await db.RenewalTasks.ToListAsync(), today),
+            "renewals" => BuildRenewalsBiReport(policies, await db.RenewalTasks.AsNoTracking().ToListAsync(), today),
 
             "claims-sla" => BuildClaimsSlaBiReport(claims),
 
-            "exceptions" => BuildExceptionsBiReport(policies, claims, await db.AuditLogs.OrderByDescending(a => a.CreatedAt).Take(25).ToListAsync()),
+            "exceptions" => BuildExceptionsBiReport(policies, claims, await db.AuditLogs.AsNoTracking().OrderByDescending(a => a.CreatedAt).Take(25).ToListAsync()),
 
             _ => BuildRegulatoryTt67BiReport(policies, summary)
         };

@@ -226,13 +226,13 @@ public class InsuranceService(AppDbContext db) : IInsuranceService
                 {
                     var codes = await db.Policies.Where(p => p.Code.StartsWith(pattern)).Select(p => p.Code).ToListAsync();
                     maxExisting = MaxSuffix(codes, pattern);
-                    if (maxExisting == 0) maxExisting = await db.Policies.CountAsync();
+                    if (maxExisting == 0) maxExisting = await db.Policies.AsNoTracking().CountAsync();
                 }
                 else
                 {
                     var codes = await db.Claims.Where(c => c.Code.StartsWith(pattern)).Select(c => c.Code).ToListAsync();
                     maxExisting = MaxSuffix(codes, pattern);
-                    if (maxExisting == 0) maxExisting = await db.Claims.CountAsync();
+                    if (maxExisting == 0) maxExisting = await db.Claims.AsNoTracking().CountAsync();
                 }
                 seq = new CodeSequence { Prefix = prefix, PeriodKey = periodKey, NextVal = maxExisting + 1 };
                 db.CodeSequences.Add(seq);
@@ -277,7 +277,7 @@ public class InsuranceService(AppDbContext db) : IInsuranceService
 
     public async Task<List<Insurer>> InsurersAsync(string? q = null, bool? isActive = null)
     {
-        var query = db.Insurers.AsQueryable();
+        var query = db.Insurers.AsNoTracking();
         if (isActive.HasValue) query = query.Where(i => i.IsActive == isActive.Value);
         if (!string.IsNullOrWhiteSpace(q))
         {
@@ -346,7 +346,7 @@ public class InsuranceService(AppDbContext db) : IInsuranceService
     {
         var cur = await db.Insurers.FirstOrDefaultAsync(x => x.Id == id);
         if (cur == null) return (false, "Không tìm thấy công ty bảo hiểm.");
-        var usedCount = await db.Policies.CountAsync(p => p.InsurerId == id);
+        var usedCount = await db.Policies.AsNoTracking().CountAsync(p => p.InsurerId == id);
         if (usedCount > 0)
             return (false, $"Không thể xóa đối tác đã có {usedCount} hợp đồng liên kết. Hãy tắt trạng thái Hoạt động thay thế.");
 
@@ -370,7 +370,7 @@ public class InsuranceService(AppDbContext db) : IInsuranceService
     public async Task<List<Policy>> PoliciesAsync(PolicyStatus? status, string? q, string? category = null)
     {
         // KHÔNG ghi DB trong GET request!
-        var query = db.Policies.Include(p => p.Insurer).Include(p => p.Receipts).AsQueryable();
+        var query = db.Policies.AsNoTracking().Include(p => p.Insurer).Include(p => p.Receipts).AsQueryable();
         if (status.HasValue) query = query.Where(p => p.Status == status.Value);
         if (!string.IsNullOrWhiteSpace(category) && !string.Equals(category, "all", StringComparison.OrdinalIgnoreCase))
             query = query.Where(p => p.ProductCategory == category.Trim());
@@ -400,7 +400,7 @@ public class InsuranceService(AppDbContext db) : IInsuranceService
     {
         var norm = NormalizePlate(plate);
         if (string.IsNullOrEmpty(norm)) return [];
-        var all = await db.Policies.Include(p => p.Insurer).Include(p => p.Receipts).ToListAsync();
+        var all = await db.Policies.AsNoTracking().Include(p => p.Insurer).Include(p => p.Receipts).ToListAsync();
         return all
             .Where(p => NormalizePlate(p.VehiclePlate) == norm)
             .OrderBy(p => p.Status == PolicyStatus.Active ? 0 : 1)
@@ -721,7 +721,7 @@ public class InsuranceService(AppDbContext db) : IInsuranceService
     public async Task<List<RenewalItemDto>> GetRenewalsAsync(string? window = "all", string? q = null)
     {
         var today = DateTime.Today;
-        var policies = await db.Policies
+        var policies = await db.Policies.AsNoTracking()
             .Include(p => p.Insurer)
             .Include(p => p.Claims)
             .Where(p => p.Status != PolicyStatus.Cancelled && p.Status != PolicyStatus.Quoted)
@@ -878,7 +878,7 @@ public class InsuranceService(AppDbContext db) : IInsuranceService
 
     public async Task<List<Claim>> ClaimsAsync(ClaimStatus? status, string? q)
     {
-        var query = db.Claims
+        var query = db.Claims.AsNoTracking()
             .Include(c => c.Policy).ThenInclude(p => p.Insurer)
             .Include(c => c.EstimateItems)
             .AsQueryable();
@@ -1177,10 +1177,10 @@ public class InsuranceService(AppDbContext db) : IInsuranceService
     public async Task<InsDash> DashboardAsync()
     {
         // KHÔNG ghi DB trong GET request!
-        var policies = await db.Policies.ToListAsync();
-        var claims = await db.Claims.ToListAsync();
+        var policies = await db.Policies.AsNoTracking().ToListAsync();
+        var claims = await db.Claims.AsNoTracking().ToListAsync();
         var monthStart = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
-        var premium = (await db.Receipts
+        var premium = (await db.Receipts.AsNoTracking()
             .Where(r => r.PaidAt >= monthStart && r.Amount > 0)
             .Select(r => r.Amount)
             .ToListAsync()).Sum();
@@ -1201,8 +1201,8 @@ public class InsuranceService(AppDbContext db) : IInsuranceService
 
     public async Task<CommissionLossRatioReportDto> GetCommissionLossRatioReportAsync(DateTime? from = null, DateTime? to = null, int? insurerId = null)
     {
-        var insurers = await db.Insurers.OrderBy(i => i.Name).ToListAsync();
-        var policiesQuery = db.Policies
+        var insurers = await db.Insurers.AsNoTracking().OrderBy(i => i.Name).ToListAsync();
+        var policiesQuery = db.Policies.AsNoTracking()
             .Include(p => p.Insurer)
             .Include(p => p.Receipts)
             .Include(p => p.Claims)
