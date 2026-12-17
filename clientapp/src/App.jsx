@@ -138,7 +138,11 @@ function Dashboard({ notify }) {
       count: d.motorCount ?? d.policies,
       countLabel: 'xe báo giá',
       status: 'ok',
-      route: '/quotes'
+      route: '/quotes',
+      passLabel: 'Bước 3 · Thẩm định UW',
+      passRoute: '/policies',
+      failLabel: 'Bổ sung Hồ sơ Chủ xe',
+      failRoute: '/masters/customers'
     },
     {
       id: 'ins-b3',
@@ -150,7 +154,11 @@ function Dashboard({ notify }) {
       count: d.pendingUw ?? 0,
       countLabel: 'chờ UW',
       status: (d.pendingUw ?? 0) > 0 ? 'warn' : 'ok',
-      route: '/policies'
+      route: '/policies',
+      passLabel: 'Bước 4 · Thu phí & HĐĐT',
+      passRoute: '/finance',
+      failLabel: 'Điều chỉnh Báo giá',
+      failRoute: '/quotes'
     },
     {
       id: 'ins-b4',
@@ -174,7 +182,11 @@ function Dashboard({ notify }) {
       count: d.expiringSoon,
       countLabel: 'tái tục T-30',
       status: (d.expiringSoon || 0) > 0 ? 'warn' : 'ok',
-      route: '/renewals'
+      route: '/renewals',
+      passLabel: 'Cấp SĐBS / Gia hạn HĐ',
+      passRoute: '/endorsements',
+      failLabel: 'Đối soát Thanh toán',
+      failRoute: '/finance'
     },
     {
       id: 'ins-b6',
@@ -186,7 +198,11 @@ function Dashboard({ notify }) {
       count: d.openClaims,
       countLabel: 'HS mở',
       status: (d.openClaims || 0) > 0 ? 'warn' : 'ok',
-      route: '/claims'
+      route: '/claims',
+      passLabel: 'Bước 7 · Bảng kê & Báo cáo',
+      passRoute: '/reports',
+      failLabel: 'Kiểm tra Gara Bảo lãnh',
+      failRoute: '/masters/garages'
     },
     {
       id: 'ins-b7',

@@ -3,6 +3,12 @@ import { api } from '../api'
 import { Pagination } from '../components/Pagination'
 import { Badge, ConfirmModal, ExportToolbar, Modal } from '../components/UiShared'
 
+function buildInsurerSvgDataUrl(code = '', name = '') {
+  const c = String(code || 'BH').slice(0, 8).replace(/[<>&"']/g, '')
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 48"><rect width="80" height="48" rx="8" fill="#eff6ff" stroke="#1d4ed8" stroke-opacity="0.35"/><text x="40" y="29" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="800" fill="#1e3a8a">${c}</text></svg>`
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
+}
+
 export function InsurersPage({ notify }) {
   const [paged, setPaged] = useState({ items: [], total: 0, page: 1, pageSize: 15, totalPages: 1 })
   const [page, setPage] = useState(1)
@@ -112,7 +118,12 @@ export function InsurersPage({ notify }) {
             <tbody>
               {paged.items.map(i => (
                 <tr key={i.id}>
-                  <td className="mono"><b>{i.code}</b></td>
+                  <td className="mono">
+                    <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                      <img src={buildInsurerSvgDataUrl(i.code, i.name)} alt={i.code} style={{ width: 42, height: 26, borderRadius: 5, border: '1px solid var(--border)', display: 'block', flexShrink: 0 }} />
+                      <b>{i.code}</b>
+                    </div>
+                  </td>
                   <td><b>{i.name}</b></td>
                   <td className="mono">{i.taxCode || '—'}</td>
                   <td className="mono">{i.hotline || '—'}</td>

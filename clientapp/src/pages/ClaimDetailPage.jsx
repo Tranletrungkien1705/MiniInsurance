@@ -5,6 +5,22 @@ import { Icon, WorkflowStepper } from '../components/EnterprisePrimitives'
 import { Badge, Flash } from '../components/UiShared'
 import { VinaImageLightbox, VinaImageUploader, useVinaPageExport } from '../vinacore-ui/index.js'
 
+function splitMediaList(raw = '') {
+  const s = String(raw || '').trim()
+  if (!s) return []
+  return s.split(/(?:\r?\n|;\s*(?=https?:|data:|\/)|,\s*(?=https?:|data:|\/))/i).map(x => x.trim()).filter(Boolean)
+}
+
+function isVideoMediaSrc(src = '') {
+  const s = String(src || '').trim()
+  return /^data:video\//i.test(s) || /\.(mp4|webm|mov|m4v)(\?|$)/i.test(s)
+}
+
+function isPdfMediaSrc(src = '') {
+  const s = String(src || '').trim()
+  return /^data:application\/pdf/i.test(s) || /\.pdf(\?|$)/i.test(s)
+}
+
 const CLAIM_STEPS = [
   '1. FNOL',
   '2. Giám định',
@@ -876,6 +892,39 @@ function ExistingClaimWorkspace({ claimId, initialTab, initialEdit, notify, nav 
                   </button>
                 </div>
               </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>
+                <input
+                  style={{ flex: 1, minWidth: 220 }}
+                  value={uploadDraft}
+                  onChange={e => setUploadDraft(e.target.value)}
+                  placeholder="Hoặc dán URL Ảnh / Video MP4 / Biên bản PDF (ngăn cách ; hoặc xuống dòng)..."
+                />
+                <label className="btn ghost sm" style={{ margin: 0, cursor: 'pointer' }}>
+                  + Chọn Video / PDF
+                  <input
+                    type="file"
+                    accept="video/mp4,video/webm,.pdf,application/pdf,image/*"
+                    style={{ display: 'none' }}
+                    onChange={ev => {
+                      const file = ev.target.files?.[0]; ev.target.value = ''; if (!file) return
+                      const rd = new FileReader()
+                      rd.onload = () => setUploadDraft(String(rd.result || ''))
+                      rd.readAsDataURL(file)
+                    }}
+                  />
+                </label>
+              </div>
+              {uploadDraft && splitMediaList(uploadDraft).some(s => isVideoMediaSrc(s) || isPdfMediaSrc(s)) && (
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                  {splitMediaList(uploadDraft).map((src, idx) =>
+                    isVideoMediaSrc(src) ? (
+                      <video key={idx} src={src} controls preload="metadata" style={{ maxWidth: 280, maxHeight: 160, borderRadius: 8, background: '#0f172a' }} />
+                    ) : isPdfMediaSrc(src) ? (
+                      <a key={idx} href={src} target="_blank" rel="noreferrer" className="btn ghost xs">Biên bản PDF #{idx + 1} ↗</a>
+                    ) : null
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
