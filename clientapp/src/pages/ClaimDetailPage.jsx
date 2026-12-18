@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, fmtDate, fmtDateInput, fmtMoney } from '../api'
 import { Icon, WorkflowStepper } from '../components/EnterprisePrimitives'
@@ -296,7 +296,7 @@ function ExistingClaimWorkspace({ claimId, initialTab, initialEdit, notify, nav 
   const [loading, setLoading] = useState(true)
   const [loadErr, setLoadErr] = useState('')
   const [activeTab, setActiveTab] = useState(CLAIM_TABS.some(t => t.key === initialTab) ? initialTab : 'fnol')
-  const [tabInitialized, setTabInitialized] = useState(Boolean(initialTab))
+  const tabInitializedRef = useRef(Boolean(initialTab))
   const [msg, setMsg] = useState(null)
 
   // Master data
@@ -412,8 +412,8 @@ function ExistingClaimWorkspace({ claimId, initialTab, initialEdit, notify, nav 
         ])
       }
 
-      if (!tabInitialized) {
-        setTabInitialized(true)
+      if (!tabInitializedRef.current) {
+        tabInitializedRef.current = true
         if (c.status === 4) setActiveTab('estimate')
         else if (c.status === 5) setActiveTab('approval')
         else if (c.status === 1) setActiveTab('payout')
@@ -425,7 +425,7 @@ function ExistingClaimWorkspace({ claimId, initialTab, initialEdit, notify, nav 
     } finally {
       setLoading(false)
     }
-  }, [claimId, tabInitialized])
+  }, [claimId])
 
   useEffect(() => {
     window.scrollTo(0, 0)

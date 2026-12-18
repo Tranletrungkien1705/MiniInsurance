@@ -29,7 +29,7 @@ export function InsurersPage({ notify }) {
   const add = async () => {
     if (!f.name.trim()) return notify(false, 'Cần nhập tên công ty bảo hiểm.')
     try {
-      await api.createInsurer({ ...f, commissionRatePct: Number(f.commissionRatePct || 15) })
+      await api.createInsurer({ ...f, commissionRatePct: f.commissionRatePct === '' || f.commissionRatePct == null ? 15 : Number(f.commissionRatePct) })
       setF({ code: '', name: '', taxCode: '', hotline: '', claimsHotline: '', commissionRatePct: 15, isDefault: false, isActive: true })
       notify(true, 'Đã thêm công ty bảo hiểm đối tác.')
       load(1, pageSize)
@@ -42,7 +42,7 @@ export function InsurersPage({ notify }) {
     try {
       const r = await api.updateInsurer(editing.id, {
         ...editing,
-        commissionRatePct: Number(editing.commissionRatePct || 15)
+        commissionRatePct: editing.commissionRatePct === '' || editing.commissionRatePct == null ? 15 : Number(editing.commissionRatePct)
       })
       setEditing(null)
       notify(true, r.data.msg)

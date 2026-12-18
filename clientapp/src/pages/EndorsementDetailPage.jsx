@@ -58,9 +58,8 @@ export function EndorsementDetailPage({ notify }) {
     setLoading(true)
     setLoadErr('')
     try {
-      const res = await api.endorsements({ page: 1, pageSize: 100 })
-      const list = res.data?.items || []
-      const found = list.find(x => String(x.id) === String(id)) || loc.state?.endorsement || null
+      const res = await api.endorsement(id)
+      const found = res.data || null
       if (!found) {
         setItem(null)
         setLoadErr(`Không tìm thấy phụ lục SĐBS #${id}.`)
@@ -77,11 +76,12 @@ export function EndorsementDetailPage({ notify }) {
       if (sibR.status === 'fulfilled') setSiblings(Array.isArray(sibR.value.data) ? sibR.value.data : [])
       if (audR.status === 'fulfilled') setAuditLogs(audR.value.data?.items || [])
     } catch (e) {
-      setLoadErr(e.message || 'Không tải được chi tiết phụ lục SĐBS.')
+      setItem(null)
+      setLoadErr(e.message || `Không tìm thấy phụ lục SĐBS #${id}.`)
     } finally {
       setLoading(false)
     }
-  }, [id, loc.state])
+  }, [id])
 
   useEffect(() => {
     window.scrollTo(0, 0)

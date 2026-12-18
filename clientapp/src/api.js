@@ -137,6 +137,7 @@ export const api = {
 
   // Endorsements (SĐBS)
   endorsements: (params) => req(`/endorsements${buildQs(params)}`),
+  endorsement: (id) => req(`/endorsements/${id}`),
   policyEndorsements: (policyId) => req(`/policies/${policyId}/endorsements`),
   createEndorsement: (policyId, b) => req(`/policies/${policyId}/endorsements`, { method: 'POST', body: b }),
   approveEndorsement: (eid, b) => req(`/endorsements/${eid}/approve`, { method: 'POST', body: b }),

@@ -124,6 +124,27 @@ public class Wave23Controller(
         return Ok(Paged(rows, page, pageSize));
     }
 
+    [HttpGet("endorsements/{id:int}")]
+    public async Task<IActionResult> Endorsement(int id)
+    {
+        var e = await db.PolicyEndorsements.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+        if (e == null) return NotFound(new { error = $"Không tìm thấy phụ lục SĐBS #{id}." });
+        var pm = await db.Policies.AsNoTracking()
+            .Where(p => p.Id == e.PolicyId)
+            .Select(p => new { p.Code, p.CustomerName, p.VehiclePlate })
+            .FirstOrDefaultAsync();
+        return Ok(new
+        {
+            e.Id, e.PolicyId,
+            policyCode = pm?.Code ?? $"#{e.PolicyId}",
+            customerName = pm?.CustomerName ?? "",
+            vehiclePlate = pm?.VehiclePlate ?? "",
+            e.Code, e.EndorsementType, e.EffectiveDate, e.BeforeSummary, e.AfterSummary,
+            e.NewPlate, e.NewCustomerName, e.NewSumInsured, e.NewLienholderBank,
+            e.DeltaPremium, e.Status, e.ApprovedBy, e.ApprovedAt, e.Note, e.CreatedAt
+        });
+    }
+
     [HttpGet("policies/{policyId:int}/endorsements")]
     public async Task<IActionResult> PolicyEndorsements(int policyId)
         => Ok(await ent.GetEndorsementsAsync(policyId, null, null));
