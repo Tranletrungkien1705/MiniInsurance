@@ -78,6 +78,7 @@ public record SubrogationReq(
 
 public record BiColumnDto(string Key, string Label, string Align = "left");
 public record BiKpiDto(string Label, string Value, string Sub, string Tone = "default");
+public record BiChartPointDto(string Label, decimal Value, string Color);
 public record BiReportPayloadDto(
     string ReportKey,
     string Title,
@@ -85,7 +86,7 @@ public record BiReportPayloadDto(
     List<BiKpiDto> Kpis,
     List<BiColumnDto> Columns,
     List<Dictionary<string, object?>> Rows,
-    List<(string Label, decimal Value, string Color)> Chart);
+    List<BiChartPointDto> Chart);
 
 public interface IEnterpriseInsuranceService
 {
@@ -429,10 +430,11 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
 
         if (req.PenaltyDeductionAmount >= 0 && req.PenaltyDeductionAmount != c.PenaltyDeductionAmount)
         {
+            var delta = req.PenaltyDeductionAmount - c.PenaltyDeductionAmount;
             c.PenaltyDeductionAmount = req.PenaltyDeductionAmount;
             if (c.Status is ClaimStatus.GarageEstimate or ClaimStatus.LossSurvey or ClaimStatus.FNOL_Filed && c.NetApprovedAmount.HasValue)
             {
-                c.NetApprovedAmount = Math.Max(0m, c.NetApprovedAmount.Value - req.PenaltyDeductionAmount);
+                c.NetApprovedAmount = Math.Max(0m, c.NetApprovedAmount.Value - delta);
                 c.AssessedAmount = c.NetApprovedAmount;
             }
         }
@@ -594,7 +596,7 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
                     ["earned"] = b.EarnedPremium,
                     ["rate"] = b.Gwp > 0 ? Math.Round(b.CollectedPremium * 100m / b.Gwp, 1) : 0m
                 }).ToList(),
-                summary.ByInsurer.Select(b => (b.Code, Math.Round(b.Gwp / 1_000_000m, 1), "#0f766e")).ToList()),
+                summary.ByInsurer.Select(b => new BiChartPointDto(b.Code, Math.Round(b.Gwp / 1_000_000m, 1), "#0f766e")).ToList()),
 
             "loss-ratio" => new BiReportPayloadDto(
                 key,
@@ -612,7 +614,7 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
                     ["type"] = t.TypeText, ["policies"] = t.PolicyCount, ["gwp"] = t.Gwp,
                     ["earned"] = t.EarnedPremium, ["incurred"] = t.IncurredClaims, ["lr"] = t.LossRatioPct
                 }).ToList(),
-                summary.ByInsurer.Select(b => (b.Code, b.LossRatioPct, b.HighLossAlert ? "#dc2626" : "#0f766e")).ToList()),
+                summary.ByInsurer.Select(b => new BiChartPointDto(b.Code, b.LossRatioPct, b.HighLossAlert ? "#dc2626" : "#0f766e")).ToList()),
 
             "commissions" => BuildCommissionsBiReport(summary, await db.CommissionLedgers.AsNoTracking().OrderByDescending(c => c.CreatedAt).ToListAsync()),
 
@@ -649,7 +651,7 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
                 ["gross"] = l.GrossCommissionAmount, ["share"] = l.AgentShareAmount,
                 ["clawback"] = l.ClawbackAmount, ["status"] = l.Status
             }).ToList(),
-            summary.ByInsurer.Select(b => (b.Code, Math.Round(b.NetBrokerageMargin / 1_000_000m, 2), "#0284c7")).ToList());
+            summary.ByInsurer.Select(b => new BiChartPointDto(b.Code, Math.Round(b.NetBrokerageMargin / 1_000_000m, 2), "#0284c7")).ToList());
     }
 
     private static BiReportPayloadDto BuildAgingBordereauxBiReport(List<Policy> policies, List<InsurerBordereau> bordereaux, List<Insurer> insurers)
@@ -690,10 +692,10 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
                 ["bucket"] = $"AP {b.PeriodFrom:dd/MM}-{b.PeriodTo:dd/MM}", ["amount"] = b.NetPayableToInsurer, ["status"] = b.Status
             })).ToList(),
             [
-                ("0-7N", arRows.Where(x => x.AgeDays <= 7).Sum(x => x.Unpaid) / 1_000_000m, "#059669"),
-                ("8-15N", arRows.Where(x => x.AgeDays is > 7 and <= 15).Sum(x => x.Unpaid) / 1_000_000m, "#0284c7"),
-                ("16-30N", arRows.Where(x => x.AgeDays is > 15 and <= 30).Sum(x => x.Unpaid) / 1_000_000m, "#d97706"),
-                (">30N", arRows.Where(x => x.AgeDays > 30).Sum(x => x.Unpaid) / 1_000_000m, "#dc2626")
+                new("0-7N", arRows.Where(x => x.AgeDays <= 7).Sum(x => x.Unpaid) / 1_000_000m, "#059669"),
+                new("8-15N", arRows.Where(x => x.AgeDays is > 7 and <= 15).Sum(x => x.Unpaid) / 1_000_000m, "#0284c7"),
+                new("16-30N", arRows.Where(x => x.AgeDays is > 15 and <= 30).Sum(x => x.Unpaid) / 1_000_000m, "#d97706"),
+                new(">30N", arRows.Where(x => x.AgeDays > 30).Sum(x => x.Unpaid) / 1_000_000m, "#dc2626")
             ]);
     }
 
@@ -723,11 +725,11 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
                 ["premium"] = p.Premium
             }).ToList(),
             [
-                ("Pool <=60N", pool.Count, "#0284c7"),
-                ("Quá hạn", pool.Count(p => p.DaysToExpiry < 0), "#dc2626"),
-                ("Khẩn <=7N", pool.Count(p => p.DaysToExpiry is >= 0 and <= 7), "#d97706"),
-                ("Đã liên hệ", contacted, "#0f766e"),
-                ("Đã tái tục", renewed, "#059669")
+                new("Pool <=60N", pool.Count, "#0284c7"),
+                new("Quá hạn", pool.Count(p => p.DaysToExpiry < 0), "#dc2626"),
+                new("Khẩn <=7N", pool.Count(p => p.DaysToExpiry is >= 0 and <= 7), "#d97706"),
+                new("Đã liên hệ", contacted, "#0f766e"),
+                new("Đã tái tục", renewed, "#059669")
             ]);
     }
 
@@ -766,7 +768,7 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
                 ["assignMins"] = r.AssignMins, ["surveyHrs"] = r.SurveyHrs, ["settleDays"] = r.SettleDays,
                 ["variance"] = r.Variance, ["status"] = r.Status
             }).ToList(),
-            slaRows.Take(8).Select(r => (r.Code[^3..], (decimal)r.SettleDays, r.Breached ? "#dc2626" : "#0f766e")).ToList());
+            slaRows.Take(8).Select(r => new BiChartPointDto(r.Code[^3..], (decimal)r.SettleDays, r.Breached ? "#dc2626" : "#0f766e")).ToList());
     }
 
     private static BiReportPayloadDto BuildExceptionsBiReport(List<Policy> policies, List<Claim> claims, List<AuditLog> logs)
@@ -805,7 +807,7 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
                 ["code"] = $"{l.EntityName}:{l.EntityId}", ["subject"] = $"{l.ActorName} ({l.Action})",
                 ["score"] = 0, ["amount"] = 0m, ["detail"] = l.Summary
             })).ToList(),
-            scored.Take(8).Select(s => (s.Code[^3..], (decimal)s.RiskScore, s.RiskScore >= 50 ? "#dc2626" : s.RiskScore >= 25 ? "#d97706" : "#059669")).ToList());
+            scored.Take(8).Select(s => new BiChartPointDto(s.Code[^3..], (decimal)s.RiskScore, s.RiskScore >= 50 ? "#dc2626" : s.RiskScore >= 25 ? "#d97706" : "#059669")).ToList());
     }
 
     private static BiReportPayloadDto BuildRegulatoryTt67BiReport(List<Policy> policies, CommissionLossRatioReportDto summary)
@@ -836,7 +838,7 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
                     ["total"] = grp.Sum(p => p.Premium)
                 };
             }).ToList(),
-            summary.ByType.Select(t => (t.TypeText.Split(' ')[0], Math.Round(t.Gwp / 1_000_000m, 1), "#0f766e")).ToList());
+            summary.ByType.Select(t => new BiChartPointDto(t.TypeText.Split(' ')[0], Math.Round(t.Gwp / 1_000_000m, 1), "#0f766e")).ToList());
     }
 
     public async Task<(bool ok, object result)> ProcessShowroomIssuanceAsync(string? idempotencyKey, JsonElement body)

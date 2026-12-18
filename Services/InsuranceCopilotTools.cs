@@ -61,6 +61,24 @@ internal static class InsuranceCopilotScopeHelper
         return null;
     }
 
+    public static bool? GetBoolArg(IReadOnlyDictionary<string, object?> args, params string[] keys)
+    {
+        foreach (var k in keys)
+        {
+            if (!args.TryGetValue(k, out var val) || val is null) continue;
+            if (val is bool b) return b;
+            if (val is System.Text.Json.JsonElement je)
+            {
+                if (je.ValueKind == System.Text.Json.JsonValueKind.True) return true;
+                if (je.ValueKind == System.Text.Json.JsonValueKind.False) return false;
+                if (je.ValueKind == System.Text.Json.JsonValueKind.String && bool.TryParse(je.GetString()?.Trim(), out var jb)) return jb;
+                continue;
+            }
+            if (bool.TryParse(val.ToString()?.Trim(), out var parsed)) return parsed;
+        }
+        return null;
+    }
+
     public static decimal ParseVndOrDefault(string? rawQuery, decimal fallback)
     {
         if (string.IsNullOrWhiteSpace(rawQuery)) return fallback;
@@ -121,8 +139,10 @@ public sealed class CalculateInsurancePremiumTool(IServiceScopeFactory scopeFact
                 ?? InsuranceCopilotScopeHelper.ParseVndOrDefault(queryText, 850_000_000m);
             var year = InsuranceCopilotScopeHelper.GetIntArg(arguments, "vehicleYear") ?? DateTime.Today.Year;
             var seats = InsuranceCopilotScopeHelper.GetIntArg(arguments, "seatCount") ?? 5;
-            var isCommercial = norm.Contains("kinh doanh") || norm.Contains("taxi") || norm.Contains("dich vu");
-            var flood = norm.Contains("thuy kich") || norm.Contains("ngap nuoc");
+            var isCommercial = InsuranceCopilotScopeHelper.GetBoolArg(arguments, "isCommercial")
+                ?? (norm.Contains("kinh doanh") || norm.Contains("taxi") || norm.Contains("dich vu"));
+            var flood = InsuranceCopilotScopeHelper.GetBoolArg(arguments, "flood")
+                ?? (norm.Contains("thuy kich") || norm.Contains("ngap nuoc"));
 
             var phys = svc.CalculatePremium(InsuranceType.PhysicalDamage, sum, year, 12, seats, isCommercial, 500_000m, 0, flood, false, true);
             var tnds = svc.CalculatePremium(InsuranceType.CompulsoryTPL, sum, year, 12, seats, isCommercial);
