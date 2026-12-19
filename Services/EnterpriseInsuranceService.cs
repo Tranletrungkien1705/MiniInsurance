@@ -393,7 +393,10 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
 
     public async Task<(bool ok, string msg)> VoidReceiptAsync(int receiptId, string? by, string? reason)
     {
-        var rc = await db.Receipts.Include(r => r.Policy).FirstOrDefaultAsync(r => r.Id == receiptId);
+        var rc = await db.Receipts
+            .Include(r => r.Policy)
+            .ThenInclude(p => p!.Receipts)
+            .FirstOrDefaultAsync(r => r.Id == receiptId);
         if (rc == null) return (false, "Không tìm thấy biên nhận thu phí.");
         if (rc.IsVoided) return (false, "Biên nhận đã được hủy/đảo trước đó.");
         if (rc.Amount <= 0) return (false, "Không thể đảo bút toán hoàn phí.");
@@ -402,6 +405,11 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
         rc.VoidedBy = string.IsNullOrWhiteSpace(by) ? "Kế toán trưởng" : by.Trim();
         rc.VoidedAt = DateTime.Now;
         rc.VoidReason = string.IsNullOrWhiteSpace(reason) ? "Hủy nhập sai số tiền/phương thức" : reason.Trim();
+
+        if (rc.Policy != null && rc.Policy.Status == PolicyStatus.Active && rc.Policy.Paid < rc.Policy.Premium)
+        {
+            rc.Policy.Status = PolicyStatus.Quoted;
+        }
 
         // Ghi bút toán thu hồi hoa hồng nếu đã hạch toán
         var comm = await db.CommissionLedgers.FirstOrDefaultAsync(c => c.PolicyId == rc.PolicyId && c.Status != "ClawedBack");
@@ -920,6 +928,16 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
 
     public async Task<(bool ok, object result)> ProcessGarageFnolAsync(string? idempotencyKey, JsonElement body)
     {
+        if (!string.IsNullOrWhiteSpace(idempotencyKey))
+        {
+            var trimmedKey = idempotencyKey.Trim();
+            var existing = await db.IntegrationOutboxes.FirstOrDefaultAsync(o => o.TargetApp == "MiniService" && o.IdempotencyKey == trimmedKey);
+            if (existing != null && !string.IsNullOrWhiteSpace(existing.ResponseJson))
+            {
+                return (true, JsonSerializer.Deserialize<object>(existing.ResponseJson)!);
+            }
+        }
+
         var plate = body.TryGetProperty("plate", out var pl) ? pl.GetString() ?? "" : "";
         var desc = body.TryGetProperty("description", out var ds) ? ds.GetString() ?? "Sửa chữa va chạm tại xưởng" : "Sửa chữa va chạm tại xưởng";
         var garageName = body.TryGetProperty("garageName", out var gn) ? gn.GetString() ?? "MiniService Cầu Giấy" : "MiniService Cầu Giấy";

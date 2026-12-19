@@ -58,6 +58,7 @@ public class ApiV1Controller(
             return BadRequest(new { error = "Cần ApiKey tổ chức." });
         var org = await db.Orgs.IgnoreQueryFilters().FirstOrDefaultAsync(o => o.ApiKey == r.ApiKey.Trim());
         if (org == null) return NotFound(new { error = "Không tìm thấy tổ chức với ApiKey đã chọn." });
+        if (!org.IsActive) return BadRequest(new { error = "Tổ chức đang tạm ngưng hoạt động." });
 
         Response.Cookies.Append(TenantContext.CookieName, org.ApiKey, new CookieOptions
         {
