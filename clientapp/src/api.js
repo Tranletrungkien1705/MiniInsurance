@@ -93,9 +93,10 @@ export const api = {
 
   // Orgs / Multi-Tenant
   orgs: (params) => req(`/orgs${buildQs(params)}`),
-  switchOrg: async (apiKey) => {
-    const r = await req('/orgs/switch', { method: 'POST', body: { apiKey } })
-    setOrgKey(apiKey)
+  // target: { orgId } hoặc { apiKey } (tổ chức vừa tạo). Server giữ lựa chọn trong cookie.
+  switchOrg: async (target) => {
+    const r = await req('/orgs/switch', { method: 'POST', body: target })
+    setOrgKey('')
     return r
   },
   registerOrg: (b) => reqRaw('/api/orgs/register', { method: 'POST', body: b }),

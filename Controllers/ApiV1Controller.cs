@@ -36,12 +36,14 @@ public class ApiV1Controller(
         if (!string.IsNullOrWhiteSpace(q))
         {
             var kw = $"%{q.Trim()}%";
-            query = query.Where(o => EF.Functions.Like(o.Name, kw) || EF.Functions.Like(o.Code, kw) || EF.Functions.Like(o.ApiKey, kw));
+            query = query.Where(o => EF.Functions.Like(o.Name, kw) || EF.Functions.Like(o.Code, kw));
         }
+        // Khóa API chỉ trả cho quản trị viên và chỉ của tổ chức đang chọn.
+        var showKey = TenantContext.IsAdmin(User);
         var rows = (await query.AsNoTracking().OrderBy(o => o.CreatedAt).ToListAsync())
             .Select(o => new
             {
-                o.Id, o.Name, o.Code, o.TaxCode, o.Address, o.ApiKey,
+                o.Id, o.Name, o.Code, o.TaxCode, o.Address, ApiKey = showKey && o.Id == tenant.OrgId ? o.ApiKey : null,
                 o.ClaimApprovalLimitL1, o.AutoUwMaxSumInsured, o.RenewalLeadDays, o.IsActive, o.CreatedAt,
                 isCurrent = o.Id == tenant.OrgId,
                 isDefault = o.Id == TenantContext.DefaultOrgId
@@ -54,27 +56,32 @@ public class ApiV1Controller(
     [HttpPost("orgs/switch")]
     public async Task<IActionResult> SwitchOrg([FromBody] SwitchOrgReq r)
     {
-        if (string.IsNullOrWhiteSpace(r.ApiKey))
-            return BadRequest(new { error = "Cần ApiKey tổ chức." });
-        var org = await db.Orgs.IgnoreQueryFilters().FirstOrDefaultAsync(o => o.ApiKey == r.ApiKey.Trim());
-        if (org == null) return NotFound(new { error = "Không tìm thấy tổ chức với ApiKey đã chọn." });
+        // Chọn theo mã tổ chức cần quyền quản trị; người giữ khóa API thì chỉ vào được tổ chức của khóa đó.
+        if (r.OrgId is null && string.IsNullOrWhiteSpace(r.ApiKey))
+            return BadRequest(new { error = "Cần chọn tổ chức." });
+        if (r.OrgId is not null && !TenantContext.IsAdmin(User))
+            return StatusCode(403, new { error = "Chỉ quản trị viên được chuyển tổ chức." });
+        var key = r.ApiKey?.Trim();
+        var org = await db.Orgs.IgnoreQueryFilters().FirstOrDefaultAsync(o => r.OrgId != null ? o.Id == r.OrgId : o.ApiKey == key);
+        if (org == null) return NotFound(new { error = "Không tìm thấy tổ chức đã chọn." });
         if (!org.IsActive) return BadRequest(new { error = "Tổ chức đang tạm ngưng hoạt động." });
 
         Response.Cookies.Append(TenantContext.CookieName, org.ApiKey, new CookieOptions
         {
             IsEssential = true,
-            HttpOnly = false,
+            HttpOnly = true, // cookie mang khóa API
             SameSite = SameSiteMode.Lax,
             Path = "/",
             Expires = DateTimeOffset.UtcNow.AddDays(30)
         });
         await cache.RemoveByPrefixAsync("ins:dash:");
-        return Ok(new { ok = true, orgId = org.Id, name = org.Name, apiKey = org.ApiKey, code = org.Code });
+        return Ok(new { ok = true, orgId = org.Id, name = org.Name, code = org.Code });
     }
 
     [HttpPut("orgs/{id:guid}")]
     public async Task<IActionResult> UpdateOrg(Guid id, [FromBody] OrgReq r)
     {
+        if (!TenantContext.IsAdmin(User)) return StatusCode(403, new { error = "Chỉ quản trị viên được sửa hoặc xóa tổ chức." });
         var org = await db.Orgs.IgnoreQueryFilters().FirstOrDefaultAsync(o => o.Id == id);
         if (org == null) return NotFound(new { error = "Không tìm thấy tổ chức." });
         if (string.IsNullOrWhiteSpace(r.Name)) return BadRequest(new { error = "Cần tên tổ chức." });
@@ -98,6 +105,7 @@ public class ApiV1Controller(
     [HttpDelete("orgs/{id:guid}")]
     public async Task<IActionResult> DeleteOrg(Guid id)
     {
+        if (!TenantContext.IsAdmin(User)) return StatusCode(403, new { error = "Chỉ quản trị viên được sửa hoặc xóa tổ chức." });
         if (id == TenantContext.DefaultOrgId)
             return BadRequest(new { error = "Không thể xóa Tổ chức Mặc định của hệ thống." });
         var org = await db.Orgs.IgnoreQueryFilters().FirstOrDefaultAsync(o => o.Id == id);
@@ -628,7 +636,7 @@ public record DashDto(
 
 public record ByTypeDto(string Type, int Count);
 
-public class SwitchOrgReq { public string ApiKey { get; set; } = ""; }
+public class SwitchOrgReq { public Guid? OrgId { get; set; } public string? ApiKey { get; set; } }
 public class OrgReq
 {
     public string? Name { get; set; }

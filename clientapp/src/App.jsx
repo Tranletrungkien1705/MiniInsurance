@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { api, fmtMoney, getOrgKey, setOrgKey } from './api'
+import { api, fmtMoney } from './api'
 import { CommandPalette, EnterpriseBarChart, EnterpriseDonutChart, Icon } from './components/EnterprisePrimitives'
 import { Tt78XmlModal } from './components/Tt78XmlModal'
 import { Badge, Flash, Toast } from './components/UiShared'
@@ -421,16 +421,14 @@ function AppShell() {
     api.orgs().then(r => {
       const list = Array.isArray(r.data) ? r.data : r.data.items || []
       setOrgs(list)
-      const cur = list.find(o => o.isCurrent)
-      if (cur && !getOrgKey()) setOrgKey(cur.apiKey)
     }).catch(() => {})
   }, [])
 
   useEffect(() => { if (session.authenticated) loadOrgs() }, [session.authenticated, loadOrgs, orgVersion])
 
-  const handleSwitchOrg = async (apiKey) => {
+  const handleSwitchOrg = async (orgId) => {
     try {
-      const r = await api.switchOrg(apiKey)
+      const r = await api.switchOrg({ orgId })
       notify(true, `Đã chuyển sang tổ chức: ${r.data.name}`)
       setOrgVersion(v => v + 1)
     } catch (e) {
@@ -564,10 +562,10 @@ function AppShell() {
               <select
                 className="vc-org-select"
                 aria-label="Chọn tổ chức làm việc"
-                value={currentOrg?.apiKey || ''}
+                value={currentOrg?.id || ''}
                 onChange={(e) => handleSwitchOrg(e.target.value)}
               >
-                {orgs.map(o => <option key={o.id} value={o.apiKey}>{o.name}</option>)}
+                {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
               </select>
             )}
             <button type="button" className="vc-top-btn" onClick={() => setCmdOpen(true)} title="Tìm nhanh (Ctrl+K)">
@@ -647,7 +645,7 @@ function AppShell() {
         >
           <div className="vc-modal">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <h3 style={{ margin: 0, fontSize: 16 }}>{t('consent.title', 'Đồng thuận Dữ liệu Cá nhân NĐ 13/2023')}</h3>
+              <h3 style={{ margin: 0, fontSize: 16 }}>{t('consent.modal_title', 'Đồng thuận Dữ liệu Cá nhân NĐ 13/2023')}</h3>
               <button type="button" className="vc-btn" onClick={() => setConsentOpen(false)}>{t('common.close', 'Đóng')}</button>
             </div>
             <div className="form-grid" style={{ marginBottom: 10 }}>

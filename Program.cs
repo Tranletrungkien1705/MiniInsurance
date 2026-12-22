@@ -210,7 +210,9 @@ app.Use(async (ctx, next) =>
         {
             ctx.RequestServices.GetRequiredService<ITenantContext>().OrgId = org.Id;
             // Chỉ header X-Api-Key hợp lệ mới được coi là xác thực (cookie chỉ chọn tenant).
-            if (!string.IsNullOrWhiteSpace(headerKey)) ctx.Items[ApiKeyItem] = org.Id;
+            // Khóa mặc định nằm trong mã nguồn nên không được coi là xác thực ở Production.
+            if (!string.IsNullOrWhiteSpace(headerKey) && !(app.Environment.IsProduction() && key == TenantContext.DefaultApiKey))
+                ctx.Items[ApiKeyItem] = org.Id;
         }
     }
     await next();

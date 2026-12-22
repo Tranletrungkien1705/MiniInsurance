@@ -51,6 +51,21 @@ public sealed class PlatformCopilotAndConsentTests
         _factory = factory;
     }
 
+    [Fact]
+    public async Task Orgs_NonAdmin_CannotSeeKeysNorSwitchEditOrDelete()
+    {
+        using var staff = CreateRoleClient("Tư vấn BH");
+        var orgs = await staff.GetFromJsonAsync<JsonElement>("/api/v1/orgs");
+        Assert.All(orgs.EnumerateArray(), o => Assert.Equal(JsonValueKind.Null, o.GetProperty("apiKey").ValueKind));
+        var id = orgs[0].GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.Forbidden, (await staff.PostAsJsonAsync("/api/v1/orgs/switch", new { orgId = id })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await staff.PutAsJsonAsync($"/api/v1/orgs/{id}", new { name = "Đổi trộm", isActive = false })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await staff.DeleteAsync($"/api/v1/orgs/{id}")).StatusCode);
+
+        using var admin = CreateRoleClient("Admin");
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync("/api/v1/orgs/switch", new { orgId = id })).StatusCode);
+    }
+
     private HttpClient CreateRoleClient(params string[] roles)
     {
         var customFactory = _factory.WithWebHostBuilder(builder =>

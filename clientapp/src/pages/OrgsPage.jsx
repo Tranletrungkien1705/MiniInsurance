@@ -81,7 +81,7 @@ export function OrgsPage({ notify, onOrgSwitched }) {
         autoUwMaxSumInsured: num(createForm.autoUwMaxSumInsured),
         renewalLeadDays: num(createForm.renewalLeadDays)
       })
-      await api.switchOrg(r.data.apiKey)
+      await api.switchOrg({ apiKey: r.data.apiKey })
       setCreateForm(emptyForm)
       notify(true, `Đã tạo và chuyển sang tổ chức "${r.data.name}".`)
       onOrgSwitched?.()
@@ -104,7 +104,7 @@ export function OrgsPage({ notify, onOrgSwitched }) {
 
   const doSwitch = async (org) => {
     try {
-      await api.switchOrg(org.apiKey)
+      await api.switchOrg({ orgId: org.id })
       notify(true, `Đang làm việc tại: ${org.name}`)
       onOrgSwitched?.()
       load(page, pageSize)
