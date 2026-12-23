@@ -352,15 +352,6 @@ function ExistingClaimWorkspace({ claimId, initialTab, initialEdit, notify, nav 
 
   const photoStorageKey = `miniins_claim_photos_${claimId}`
 
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(photoStorageKey)
-      setCustomPhotos(raw ? JSON.parse(raw) : [])
-    } catch {
-      setCustomPhotos([])
-    }
-  }, [photoStorageKey])
-
   const flash = useCallback((ok, text) => {
     setMsg({ ok, text })
     notify?.(ok, text)
@@ -495,41 +486,46 @@ function ExistingClaimWorkspace({ claimId, initialTab, initialEdit, notify, nav 
 
   const allEvidencePhotos = useMemo(() => [...defaultEvidencePhotos, ...customPhotos], [defaultEvidencePhotos, customPhotos])
 
-  const addUploadedPhoto = () => {
-    if (!uploadDraft) return
-    const next = [
-      ...customPhotos,
-      {
-        id: `up-${Date.now()}`,
-        title: uploadCaption.trim() || 'Ảnh hiện trường tải lên',
-        tag: 'ẢNH TẢI LÊN',
-        sub: `Tải lên ${new Date().toLocaleDateString('vi-VN')}`,
-        src: uploadDraft,
-        custom: true
-      }
-    ]
-    setCustomPhotos(next)
-    setUploadDraft('')
-    setUploadCaption('Ảnh hiện trường bổ sung')
+  useEffect(() => {
+    api.claimPhotos(claimId).then(r => {
+      const saved = Array.isArray(r.data) ? r.data : []
+      if (saved.length) { setCustomPhotos(saved); return }
+      // Ảnh cũ từng chỉ nằm trong trình duyệt này: đưa lên máy chủ một lần.
+      let local = []
+      try { local = JSON.parse(localStorage.getItem(photoStorageKey) || '[]') } catch { local = [] }
+      setCustomPhotos(local)
+      if (local.length) api.saveClaimPhotos(claimId, local).then(() => localStorage.removeItem(photoStorageKey)).catch(() => {})
+    }).catch(e => flash(false, `Chưa tải được ảnh hiện trường: ${e.message}`))
+  }, [claimId, photoStorageKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const savePhotos = async (next, okText) => {
     try {
-      localStorage.setItem(photoStorageKey, JSON.stringify(next))
-      flash(true, 'Đã thêm ảnh hiện trường vào hồ sơ giám định.')
-    } catch (err) {
-      console.warn('[ClaimDetailPage] Không lưu được ảnh hiện trường vào localStorage:', err)
-      flash(false, 'Đã thêm ảnh tạm trên giao diện nhưng không lưu được vào bộ nhớ trình duyệt (có thể vượt dung lượng).')
+      await api.saveClaimPhotos(claimId, next)
+      setCustomPhotos(next)
+      flash(true, okText)
+      return true
+    } catch (e) {
+      flash(false, `Chưa lưu được ảnh: ${e.message}`)
+      return false
     }
   }
 
-  const removeCustomPhoto = (pid) => {
-    const next = customPhotos.filter(x => x.id !== pid)
-    setCustomPhotos(next)
-    try {
-      localStorage.setItem(photoStorageKey, JSON.stringify(next))
-    } catch (err) {
-      console.warn('[ClaimDetailPage] Không cập nhật được danh sách ảnh trong localStorage:', err)
-      flash(false, 'Đã xóa ảnh trên giao diện nhưng không đồng bộ được bộ nhớ trình duyệt.')
-    }
+  const addUploadedPhoto = async () => {
+    if (!uploadDraft) return
+    const ok = await savePhotos([...customPhotos, {
+      id: `up-${Date.now()}`,
+      title: uploadCaption.trim() || 'Ảnh hiện trường tải lên',
+      tag: 'ẢNH TẢI LÊN',
+      sub: `Tải lên ${new Date().toLocaleDateString('vi-VN')}`,
+      src: uploadDraft,
+      custom: true
+    }], 'Đã lưu ảnh vào hồ sơ giám định.')
+    if (!ok) return
+    setUploadDraft('')
+    setUploadCaption('Ảnh hiện trường bổ sung')
   }
+
+  const removeCustomPhoto = (pid) => savePhotos(customPhotos.filter(x => x.id !== pid), 'Đã xóa ảnh.')
 
   const matchedBank = useMemo(() => {
     if (!claim?.lienholderBank) return null

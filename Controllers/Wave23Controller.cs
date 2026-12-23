@@ -84,26 +84,34 @@ public class Wave23Controller(
         if (pol == null)
             return NotFound(new { valid = false, error = $"Không tìm thấy giấy chứng nhận {code}." });
 
+        // Số hợp đồng đoán được, nên chỉ mã QR đúng mới mở được tên, biển số và số tiền; không bao giờ trả lại mã QR.
+        // Mã đời cũ QR-<số hợp đồng>-67 suy ra được từ số hợp đồng: vẫn xác nhận giấy thật, nhưng tên giữ che.
+        var guessable = string.Equals(pol.CertificateQrToken, $"QR-{pol.Code.Replace("-", "")}-67", StringComparison.OrdinalIgnoreCase);
+        var exact = !guessable && !string.IsNullOrWhiteSpace(token) && !string.IsNullOrWhiteSpace(pol.CertificateQrToken) && string.Equals(pol.CertificateQrToken, token.Trim(), StringComparison.OrdinalIgnoreCase);
         var tokenMatch = string.IsNullOrWhiteSpace(token) || string.Equals(pol.CertificateQrToken, token.Trim(), StringComparison.OrdinalIgnoreCase);
         return Ok(new
         {
             valid = tokenMatch && pol.Status == PolicyStatus.Active,
             tokenMatch,
             code = pol.Code,
-            qrToken = pol.CertificateQrToken,
-            customerName = pol.CustomerName,
-            vehiclePlate = pol.VehiclePlate,
+            customerName = exact ? pol.CustomerName : MaskName(pol.CustomerName),
+            vehiclePlate = exact ? pol.VehiclePlate : MaskPlate(pol.VehiclePlate),
             vehicleModel = pol.VehicleModel,
             insurerName = pol.Insurer?.Name,
             type = Ui.Type(pol.Type),
             status = Ui.Status(pol.Status).text,
             startDate = pol.StartDate.ToString("yyyy-MM-dd"),
             endDate = pol.EndDate.ToString("yyyy-MM-dd"),
-            sumInsured = pol.SumInsured,
-            lienholderBank = pol.LienholderBank,
+            sumInsured = exact ? pol.SumInsured : (decimal?)null,
+            lienholderBank = exact ? pol.LienholderBank : null,
             nd67Limits = pol.Type == InsuranceType.CompulsoryTPL ? "150tr/người/vụ · 100tr/tài sản/vụ" : null
         });
     }
+
+    private static string MaskName(string? name) =>
+        string.Join(' ', (name ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w => $"{w[0]}***"));
+    private static string MaskPlate(string? plate) =>
+        string.IsNullOrWhiteSpace(plate) || plate.Length < 5 ? "***" : $"{plate[..3]}***{plate[^2..]}";
 
     // ===== ENDORSEMENTS (SĐBS) =====
     [HttpGet("endorsements")]

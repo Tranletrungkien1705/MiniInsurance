@@ -504,8 +504,11 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
         var l = await db.CommissionLedgers.FirstOrDefaultAsync(x => x.Id == ledgerId);
         if (l == null) return (false, "Không tìm thấy bút toán hoa hồng.");
         if (l.Status == "ClawedBack") return (false, "Bút toán đã thu hồi Clawback — không thể quyết toán.");
-        l.Status = "Settled";
-        await db.SaveChangesAsync();
+        // Đổi trạng thái có điều kiện ngay trong CSDL: hai người bấm cùng lúc thì chỉ một người thành công.
+        var changed = await db.CommissionLedgers.Where(x => x.Id == ledgerId && x.Status != "Settled" && x.Status != "ClawedBack")
+            .ExecuteUpdateAsync(u => u.SetProperty(x => x.Status, "Settled"));
+        if (changed == 0) return (false, $"Bút toán hoa hồng {l.Code} đã quyết toán rồi.");
+        await db.Entry(l).ReloadAsync();
         await WriteAuditAsync("CommissionLedger", l.Code, "Settled", "Kế toán", "Finance", $"Quyết toán hoa hồng {l.Code}: {l.GrossCommissionAmount:N0}đ");
         return (true, $"Đã quyết toán bút toán hoa hồng {l.Code}.");
     }
@@ -851,6 +854,7 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
 
     public async Task<(bool ok, object result)> ProcessShowroomIssuanceAsync(string? idempotencyKey, JsonElement body)
     {
+        if (body.ValueKind != JsonValueKind.Object) return (false, new { error = "Dữ liệu gửi lên phải là một đối tượng JSON." });
         var idemKey = string.IsNullOrWhiteSpace(idempotencyKey) ? $"SHOWROOM-{Guid.NewGuid():N}" : idempotencyKey.Trim();
         var existing = await db.IntegrationOutboxes.FirstOrDefaultAsync(o => o.TargetApp == "MiniShowroom" && o.IdempotencyKey == idemKey);
         if (existing != null && !string.IsNullOrWhiteSpace(existing.ResponseJson))
@@ -928,6 +932,7 @@ public sealed class EnterpriseInsuranceService(AppDbContext db, IInsuranceServic
 
     public async Task<(bool ok, object result)> ProcessGarageFnolAsync(string? idempotencyKey, JsonElement body)
     {
+        if (body.ValueKind != JsonValueKind.Object) return (false, new { error = "Dữ liệu gửi lên phải là một đối tượng JSON." });
         if (!string.IsNullOrWhiteSpace(idempotencyKey))
         {
             var trimmedKey = idempotencyKey.Trim();

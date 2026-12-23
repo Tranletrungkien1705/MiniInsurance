@@ -424,6 +424,28 @@ public class ApiV1Controller(
         return ok ? Ok(new { ok, msg }) : BadRequest(new { ok, error = msg });
     }
 
+    [HttpGet("claims/{id:int}/photos")]
+    public async Task<IActionResult> ClaimPhotos(int id)
+    {
+        var row = await db.Claims.AsNoTracking().Where(c => c.Id == id).Select(c => new { c.EvidenceJson }).FirstOrDefaultAsync();
+        return row == null ? NotFound(new { error = "Không tìm thấy hồ sơ bồi thường." }) : Content(string.IsNullOrWhiteSpace(row.EvidenceJson) ? "[]" : row.EvidenceJson, "application/json");
+    }
+
+    [HttpPut("claims/{id:int}/photos")]
+    [RequestSizeLimit(30_000_000)]
+    public async Task<IActionResult> SaveClaimPhotos(int id, [FromBody] List<ClaimPhoto> photos)
+    {
+        if (photos.Count > 40) return BadRequest(new { error = "Mỗi hồ sơ lưu tối đa 40 ảnh." });
+        if (photos.Any(p => string.IsNullOrWhiteSpace(p.Src) || p.Src.TrimStart().StartsWith("javascript:", StringComparison.OrdinalIgnoreCase)))
+            return BadRequest(new { error = "Có ảnh trống hoặc không hợp lệ." });
+        var c = await db.Claims.FirstOrDefaultAsync(x => x.Id == id);
+        if (c == null) return NotFound(new { error = "Không tìm thấy hồ sơ bồi thường." });
+        if (c.Status is Models.ClaimStatus.Paid or Models.ClaimStatus.Rejected) return BadRequest(new { error = "Hồ sơ đã đóng, không đổi ảnh được nữa." });
+        c.EvidenceJson = System.Text.Json.JsonSerializer.Serialize(photos, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        await db.SaveChangesAsync();
+        return Ok(new { ok = true, count = photos.Count });
+    }
+
     [HttpDelete("claims/{id:int}")]
     public async Task<IActionResult> DeleteClaim(int id)
     {
@@ -634,6 +656,7 @@ public record DashDto(
     int MotorCount = 0,
     int CargoCount = 0);
 
+public record ClaimPhoto(string? Id, string? Title, string? Tag, string? Sub, string? Src, bool Custom = true);
 public record ByTypeDto(string Type, int Count);
 
 public class SwitchOrgReq { public Guid? OrgId { get; set; } public string? ApiKey { get; set; } }

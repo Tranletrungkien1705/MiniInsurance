@@ -48,6 +48,26 @@ public class InsuranceServiceTests
     }
 
     [Fact]
+    public async Task OrgId_FromClient_IsIgnoredOnCreateAndUpdate()
+    {
+        var (db, _, conn) = NewSvc();
+        using (conn)
+        {
+            var foreign = Guid.Parse("11111111-2222-3333-4444-555555555555");
+            var row = new Customer { OrgId = foreign, CustomerCode = "ORG-TEST", FullName = "Khách thử" };
+            db.Add(row);
+            await db.SaveChangesAsync();
+            Assert.Equal(TenantContext.DefaultOrgId, row.OrgId);
+            row.OrgId = foreign;
+            row.FullName = "Khách sửa";
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+            var saved = await db.Set<Customer>().SingleAsync(x => x.CustomerCode == "ORG-TEST");
+            Assert.Equal((TenantContext.DefaultOrgId, "Khách sửa"), (saved.OrgId, saved.FullName));
+        }
+    }
+
+    [Fact]
     public async Task Policy_StartsQuoted_AndPendingUw()
     {
         var (_, svc, conn) = NewSvc();
@@ -408,6 +428,36 @@ public class InsuranceServiceTests
             Assert.Equal(PolicyStatus.Cancelled, p.Status);
             var (payOk, _) = await svc.AddReceiptAsync(id, 5_000_000m, "Tiền mặt");
             Assert.False(payOk);
+        }
+    }
+
+    [Fact]
+    public async Task MoneyAndState_CannotBeRepeatedOrChangedAfterDecision()
+    {
+        var (db, svc, conn) = NewSvc();
+        using (conn)
+        {
+            var id = await NewPolicy(svc, 5_000_000m);
+            Assert.True((await svc.AddReceiptAsync(id, 3_000_000m, "Tiền mặt")).ok);
+            Assert.False((await svc.AddReceiptAsync(id, 3_000_000m, "Tiền mặt")).ok);
+            Assert.True((await svc.AddReceiptAsync(id, 2_000_000m, "Tiền mặt")).ok);
+            Assert.False((await svc.AddReceiptAsync(id, 1m, "Tiền mặt")).ok);
+            Assert.False((await svc.UnderwriteAsync(id, false, "GĐV", "bấm nhầm")).ok);
+            Assert.Equal(PolicyStatus.Active, (await svc.GetPolicyAsync(id))!.Status);
+
+            var cid = await svc.FileClaimAsync(id, DateTime.Today, "Va quẹt", 2_000_000m);
+            var claim = await db.Claims.FirstAsync(c => c.Id == cid);
+            claim.Status = ClaimStatus.Approved;
+            await db.SaveChangesAsync();
+            Assert.False((await svc.UpdateClaimAsync(cid, null, null, 9_000_000m, null)).ok);
+            Assert.False((await svc.DeleteClaimAsync(cid)).ok);
+
+            db.CommissionLedgers.Add(new CommissionLedger { PolicyId = id, InsurerId = claim.Policy.InsurerId, Code = "HH-T1", Status = "Payable" });
+            await db.SaveChangesAsync();
+            var ledger = await db.CommissionLedgers.OrderByDescending(x => x.Id).FirstAsync(x => x.Code == "HH-T1");
+            var ent = new EnterpriseInsuranceService(db, svc);
+            Assert.True((await ent.SettleCommissionLedgerAsync(ledger.Id)).ok);
+            Assert.False((await ent.SettleCommissionLedgerAsync(ledger.Id)).ok);
         }
     }
 

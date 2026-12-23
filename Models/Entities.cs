@@ -158,6 +158,8 @@ public class Claim : IOrgOwned
     public DateTime? SurveyCompletedAt { get; set; }
     public string? SurveyNote { get; set; }
     public bool PhotosChecked { get; set; }
+    /// <summary>Ảnh hiện trường tải lên, mảng JSON [{ id, title, tag, sub, src }].</summary>
+    public string? EvidenceJson { get; set; }
     public string? GarageName { get; set; }
     public decimal DepreciationPct { get; set; }
     public decimal DepreciationAmount { get; set; }

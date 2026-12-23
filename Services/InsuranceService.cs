@@ -505,7 +505,7 @@ public class InsuranceService(AppDbContext db) : IInsuranceService
 
         p.Code = await NextCodeAsync("HDBH", DateTime.Now.ToString("yyMM"), 4);
         if (string.IsNullOrWhiteSpace(p.CertificateQrToken))
-            p.CertificateQrToken = $"QR-{p.Code.Replace("-", "")}-67";
+            p.CertificateQrToken = $"QR-{Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(12))}";
         p.Status = PolicyStatus.Quoted;
         p.UnderwritingStatus = UnderwritingStatus.Pending;
         db.Policies.Add(p);
@@ -575,6 +575,8 @@ public class InsuranceService(AppDbContext db) : IInsuranceService
         var p = await db.Policies.Include(x => x.Receipts).FirstOrDefaultAsync(x => x.Id == policyId);
         if (p == null) return (false, "Không tìm thấy hợp đồng.");
         if (p.Status == PolicyStatus.Cancelled) return (false, "Hợp đồng đã hủy.");
+        // Từ chối hợp đồng đang hiệu lực sẽ hủy ngang mà không hoàn phí: phải đi đường Hủy hợp đồng.
+        if (p.Status != PolicyStatus.Quoted) return (false, "Hợp đồng đã có hiệu lực, không thẩm định lại được. Cần dừng thì dùng chức năng Hủy hợp đồng.");
 
         p.UnderwritingStatus = approve ? UnderwritingStatus.Approved : UnderwritingStatus.Rejected;
         p.UnderwrittenBy = string.IsNullOrWhiteSpace(by) ? "Thẩm định viên" : by.Trim();
@@ -610,6 +612,9 @@ public class InsuranceService(AppDbContext db) : IInsuranceService
         if (p == null) return (false, "Không tìm thấy hợp đồng.");
         if (p.Status == PolicyStatus.Cancelled) return (false, "Hợp đồng đã hủy.");
         if (p.UnderwritingStatus == UnderwritingStatus.Rejected) return (false, "Hợp đồng bị từ chối thẩm định — không thể thu phí.");
+        var remaining = p.Premium - p.Paid;
+        if (p.Premium > 0 && amount > remaining)
+            return (false, remaining <= 0 ? "Hợp đồng đã thu đủ phí." : $"Chỉ còn phải thu {remaining:N0} ₫.");
 
         // SECURITY FIX: TUYỆT ĐỐI KHÔNG tự động duyệt UnderwritingStatus.Pending khi thu tiền!
         var isUwApproved = p.UnderwritingStatus == UnderwritingStatus.Approved;
@@ -950,7 +955,7 @@ public class InsuranceService(AppDbContext db) : IInsuranceService
     {
         var c = await db.Claims.Include(x => x.Policy).FirstOrDefaultAsync(x => x.Id == claimId);
         if (c == null) return (false, "Không tìm thấy hồ sơ bồi thường.");
-        if (c.Status == ClaimStatus.Paid) return (false, "Hồ sơ đã chi trả — không thể chỉnh sửa.");
+        if (c.Status is ClaimStatus.Approved or ClaimStatus.Paid or ClaimStatus.Rejected) return (false, "Hồ sơ đã có quyết định bồi thường, không chỉnh sửa được nữa.");
 
         if (incidentDate.HasValue && incidentDate.Value != default)
         {
@@ -978,7 +983,7 @@ public class InsuranceService(AppDbContext db) : IInsuranceService
     {
         var c = await db.Claims.FirstOrDefaultAsync(x => x.Id == claimId);
         if (c == null) return (false, "Không tìm thấy hồ sơ bồi thường.");
-        if (c.Status == ClaimStatus.Paid) return (false, "Không thể xóa hồ sơ bồi thường đã chi trả.");
+        if (c.Status is ClaimStatus.Approved or ClaimStatus.Paid) return (false, "Không thể xóa hồ sơ bồi thường đã duyệt hoặc đã chi trả.");
 
         db.Claims.Remove(c);
         await db.SaveChangesAsync();

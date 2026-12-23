@@ -302,7 +302,7 @@ export function QuotesPage({ notify }) {
         <div className="card">
           <div className="card-header">
             <h3 className="card-title">3. Xác thực Giấy chứng nhận Điện tử (QR NĐ 67/2023)</h3>
-            <span className="muted">Cổng tra cứu công khai `/api/public/verify-cert`</span>
+            <span className="muted">Tra bằng số hợp đồng, tên và biển số được che</span>
           </div>
           <div className="row" style={{ marginBottom: 10 }}>
             <input style={{ flex: 1 }} value={certCode} onChange={e => setCertCode(e.target.value)} placeholder="Số HĐBH-..." />
@@ -312,7 +312,7 @@ export function QuotesPage({ notify }) {
             <div className={`flash ${certRes.valid ? 'ok' : 'err'}`} style={{ display: 'block' }}>
               {certRes.error ? certRes.error : (
                 <div>
-                  <b>{certRes.valid ? 'CHỨNG NHẬN HỢP LỆ' : 'CHƯA/HẾT HIỆU LỰC'}</b> · {certRes.code} ({certRes.qrToken})<br />
+                  <b>{certRes.valid ? 'CHỨNG NHẬN HỢP LỆ' : 'CHƯA/HẾT HIỆU LỰC'}</b> · {certRes.code}<br />
                   Chủ xe: <b>{certRes.customerName}</b> · Biển số: <b>{certRes.vehiclePlate}</b> · Hãng: {certRes.insurerName}<br />
                   Hiệu lực: {certRes.startDate} → {certRes.endDate} · Trạng thái: <b>{certRes.status}</b>
                 </div>

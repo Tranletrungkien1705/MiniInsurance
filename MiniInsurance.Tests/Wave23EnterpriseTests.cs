@@ -74,6 +74,36 @@ public sealed class Wave23EnterpriseTests
         qrResp.EnsureSuccessStatusCode();
         using var qrDoc = JsonDocument.Parse(await qrResp.Content.ReadAsStringAsync());
         Assert.True(qrDoc.RootElement.GetProperty("valid").GetBoolean());
+        // Chỉ có số hợp đồng thì tên phải che và không lộ mã QR.
+        Assert.Contains("***", qrDoc.RootElement.GetProperty("customerName").GetString());
+        Assert.False(qrDoc.RootElement.TryGetProperty("qrToken", out _));
+        Assert.Equal(JsonValueKind.Null, qrDoc.RootElement.GetProperty("sumInsured").ValueKind);
+
+        // Mã đời cũ suy ra từ số hợp đồng: giấy vẫn hợp lệ nhưng tên giữ che.
+        using var oldDoc = JsonDocument.Parse(await _client.GetStringAsync("/api/public/verify-cert?code=HDBH-2603-0001&token=QR-HDBH26030001-67"));
+        Assert.True(oldDoc.RootElement.GetProperty("tokenMatch").GetBoolean());
+        Assert.Contains("***", oldDoc.RootElement.GetProperty("customerName").GetString());
+
+        // Hợp đồng mới có mã ngẫu nhiên: mã suy ra bị từ chối, mã thật mở được tên.
+        using var pDoc = JsonDocument.Parse(await _client.GetStringAsync($"/api/v1/policies/{convDoc.RootElement.GetProperty("policyId").GetInt32()}"));
+        var newPol = pDoc.RootElement.TryGetProperty("policy", out var inner) ? inner : pDoc.RootElement;
+        var newCode = newPol.GetProperty("code").GetString()!;
+        using var guess = JsonDocument.Parse(await _client.GetStringAsync($"/api/public/verify-cert?code={newCode}&token=QR-{newCode.Replace("-", "")}-67"));
+        Assert.False(guess.RootElement.GetProperty("tokenMatch").GetBoolean());
+        Assert.Contains("***", guess.RootElement.GetProperty("customerName").GetString());
+        using var real = JsonDocument.Parse(await _client.GetStringAsync($"/api/public/verify-cert?code={newCode}&token={newPol.GetProperty("certificateQrToken").GetString()}"));
+        Assert.Equal("Trần Văn Báo Giá", real.RootElement.GetProperty("customerName").GetString());
+    }
+
+    [Fact]
+    public async Task ClaimPhotos_AreStoredOnServer_AndBadBodyIsRejected()
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync("/api/v1/ext/showroom-issuance", new[] { 1 })).StatusCode);
+        using var list = JsonDocument.Parse(await (await _client.GetAsync("/api/v1/claims")).Content.ReadAsStringAsync());
+        var id = list.RootElement.EnumerateArray().First(c => c.GetProperty("status").GetInt32() is not (2 or 3)).GetProperty("id").GetInt32();
+        (await _client.PutAsJsonAsync($"/api/v1/claims/{id}/photos", new[] { new { id = "up-1", title = "Cản trước", src = "data:image/png;base64,AAAA" } })).EnsureSuccessStatusCode();
+        Assert.Contains("Cản trước", System.Text.RegularExpressions.Regex.Unescape(await (await _client.GetAsync($"/api/v1/claims/{id}/photos")).Content.ReadAsStringAsync()));
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.PutAsJsonAsync($"/api/v1/claims/{id}/photos", new[] { new { src = "javascript:alert(1)" } })).StatusCode);
     }
 
     [Fact]

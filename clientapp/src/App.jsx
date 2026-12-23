@@ -10,6 +10,7 @@ import { VinaSkyTopbar } from './vinacore-ui/components/VinaSkyTopbar.jsx'
 import { VinaLanguageSwitcher, VinaNotifBell, VinaPageExportProvider, VinaRowDetailHost, VinaWorkflowMap, useVinaI18n, useVinaPageExport, useVinaPageExportContext } from './vinacore-ui/index.js'
 import { ClaimsPage } from './pages/ClaimsPage'
 import { ClaimDetailPage } from './pages/ClaimDetailPage'
+import { DashboardPage } from './pages/DashboardPage'
 import { EndorsementsPage } from './pages/EndorsementsPage'
 import { EndorsementDetailPage } from './pages/EndorsementDetailPage'
 import { FinancePage } from './pages/FinancePage'
@@ -87,213 +88,6 @@ const SIDEBAR_GROUPS = [
     { path: '/orgs', label: 'Tổ chức / Chi nhánh', icon: 'building' }
   ]}
 ]
-
-function Dashboard({ notify }) {
-  const nav = useNavigate()
-  const [d, setD] = useState(null)
-  const [policies, setPolicies] = useState([])
-
-  const load = () => {
-    api.dashboard().then(r => setD(r.data)).catch(e => notify(false, e.message))
-    api.policies().then(r => setPolicies(Array.isArray(r.data) ? r.data : r.data.items || [])).catch(() => {})
-  }
-  useEffect(() => { load() }, [])
-
-  useVinaPageExport({
-    screenKey: 'ins-dashboard',
-    title: 'Bảng điều hành Bảo hiểm MiniInsurance',
-    onExportExcel: () => api.exportWorkbook(),
-    onExportPdf: () => api.exportSummaryPdf()
-  })
-
-  if (!d) return <div className="card"><span className="muted">Đang tải dữ liệu...</span></div>
-
-  const byStatus = [
-    { label: 'Chờ đóng phí', value: policies.filter(p => p.status === 0).length, color: '#d97706' },
-    { label: 'Đang hiệu lực', value: policies.filter(p => p.status === 1).length, color: '#059669' },
-    { label: 'Hết hạn', value: policies.filter(p => p.status === 2).length, color: '#0284c7' },
-    { label: 'Đã hủy', value: policies.filter(p => p.status === 3).length, color: '#64748b' }
-  ]
-
-  const insPipelineSteps = [
-    {
-      id: 'ins-b1',
-      stepNo: 1,
-      phase: 'input',
-      title: 'Hồ sơ Chủ xe & Phương tiện VIN',
-      subtitle: 'Thu thập KYC Chủ xe, Giấy đăng ký & Số khung VIN phương tiện',
-      role: 'Tư vấn BH',
-      count: d.policies,
-      countLabel: 'hồ sơ',
-      status: 'ok',
-      route: '/masters/customers'
-    },
-    {
-      id: 'ins-b2',
-      stepNo: 2,
-      phase: 'input',
-      title: 'Định phí TNDS NĐ67 & Vật chất xe',
-      subtitle: 'Tính phí TNDS bắt buộc NĐ 67/2023 & Vật chất xe đa hãng',
-      role: 'Thẩm định',
-      count: d.motorCount ?? d.policies,
-      countLabel: 'xe báo giá',
-      status: 'ok',
-      route: '/quotes',
-      passLabel: 'Bước 3 · Thẩm định UW',
-      passRoute: '/policies',
-      failLabel: 'Bổ sung Hồ sơ Chủ xe',
-      failRoute: '/masters/customers'
-    },
-    {
-      id: 'ins-b3',
-      stepNo: 3,
-      phase: 'approve',
-      title: 'Thẩm định Rủi ro (UW) & Cấp đơn',
-      subtitle: 'Kiểm duyệt Underwriting (UW), cấp Giấy chứng nhận & Hợp đồng BH',
-      role: 'Thẩm định',
-      count: d.pendingUw ?? 0,
-      countLabel: 'chờ UW',
-      status: (d.pendingUw ?? 0) > 0 ? 'warn' : 'ok',
-      route: '/policies',
-      passLabel: 'Bước 4 · Thu phí & HĐĐT',
-      passRoute: '/finance',
-      failLabel: 'Điều chỉnh Báo giá',
-      failRoute: '/quotes'
-    },
-    {
-      id: 'ins-b4',
-      stepNo: 4,
-      phase: 'finance',
-      title: 'Thu phí, Hoa hồng & HĐĐT TT78',
-      subtitle: 'Đối soát thu phí đại lý, tính hoa hồng TT67 & phát hành HĐĐT TT78',
-      role: 'Kế toán',
-      count: d.active,
-      countLabel: 'HĐ hiệu lực',
-      status: 'ok',
-      route: '/finance'
-    },
-    {
-      id: 'ins-b5',
-      stepNo: 5,
-      phase: 'process',
-      title: 'Sửa đổi Bổ sung / Tái tục T-30',
-      subtitle: 'Xử lý SĐBS (biển số, STBH, ngân hàng) & tái tục trước hạn 30 ngày',
-      role: 'CSKH',
-      count: d.expiringSoon,
-      countLabel: 'tái tục T-30',
-      status: (d.expiringSoon || 0) > 0 ? 'warn' : 'ok',
-      route: '/renewals',
-      passLabel: 'Cấp SĐBS / Gia hạn HĐ',
-      passRoute: '/endorsements',
-      failLabel: 'Đối soát Thanh toán',
-      failRoute: '/finance'
-    },
-    {
-      id: 'ins-b6',
-      stepNo: 6,
-      phase: 'approve',
-      title: 'Tiếp nhận & Duyệt Bồi thường',
-      subtitle: 'Tiếp nhận hồ sơ bồi thường, giám định Gara bảo lãnh, duyệt báo giá & chi trả',
-      role: 'Bồi thường',
-      count: d.openClaims,
-      countLabel: 'HS mở',
-      status: (d.openClaims || 0) > 0 ? 'warn' : 'ok',
-      route: '/claims',
-      passLabel: 'Bước 7 · Bảng kê & Báo cáo',
-      passRoute: '/reports',
-      failLabel: 'Kiểm tra Gara Bảo lãnh',
-      failRoute: '/masters/garages'
-    },
-    {
-      id: 'ins-b7',
-      stepNo: 7,
-      phase: 'done',
-      title: 'Bảng kê, Tỷ lệ bồi thường & Doanh thu',
-      subtitle: 'Tổng hợp Bordereaux tái bảo hiểm, tỷ lệ bồi thường & 8 báo cáo TT67',
-      role: 'Quản lý',
-      count: 8,
-      countLabel: 'báo cáo phân tích',
-      status: 'ok',
-      route: '/reports'
-    }
-  ]
-
-  return (
-    <>
-      <VinaWorkflowMap
-        title="Quy trình Nghiệp vụ Bảo hiểm Ô tô & Bồi thường (7 Bước Đầu – Cuối)"
-        subtitle="Luồng xử lý chuẩn từ KYC Chủ xe/VIN → Định phí NĐ 67 → Thẩm định UW & Cấp đơn → Thu phí & HĐĐT TT78 → SĐBS/Tái tục T-30 → Bồi thường → Báo cáo phân tích."
-        steps={insPipelineSteps}
-        activeStepId="ins-b1"
-        onSelectStep={(step) => step?.route && nav(step.route)}
-      />
-
-      <div className="kpi-grid">
-        <div className="kpi" onClick={() => nav('/policies')}>
-          <div className="kpi-top"><span className="kpi-label">Tổng Hợp đồng BH</span><div className="kpi-icon"><Icon name="shield" /></div></div>
-          <div className="kpi-val">{d.policies}</div>
-          <div className="kpi-sub">Hiệu lực: {d.active} · Chờ UW: {d.pendingUw ?? 0}</div>
-        </div>
-        <div className="kpi" onClick={() => nav('/renewals')}>
-          <div className="kpi-top"><span className="kpi-label">Sắp hết hạn (30N / 60N)</span><div className="kpi-icon"><Icon name="refresh" /></div></div>
-          <div className="kpi-val" style={{ color: 'var(--warn)' }}>{d.expiringSoon} <span className="muted" style={{ fontSize: 13 }}>/ {d.expiring60Days ?? d.expiringSoon}</span></div>
-          <div className="kpi-sub">Mở hàng đợi tái tục →</div>
-        </div>
-        <div className="kpi" onClick={() => nav('/claims')}>
-          <div className="kpi-top"><span className="kpi-label">Hồ sơ bồi thường mở</span><div className="kpi-icon"><Icon name="alert" /></div></div>
-          <div className="kpi-val">{d.openClaims}</div>
-          <div className="kpi-sub">Tiếp nhận → Giám định → Báo giá → Chi trả</div>
-        </div>
-        <div className="kpi" onClick={() => nav('/reports')}>
-          <div className="kpi-top"><span className="kpi-label">Phí BH thực thu tháng</span><div className="kpi-icon"><Icon name="barChart" /></div></div>
-          <div className="kpi-val" style={{ color: 'var(--ok)' }}>{fmtMoney(d.premiumMonth)}</div>
-          <div className="kpi-sub">Xem 8 báo cáo &amp; tỷ lệ bồi thường →</div>
-        </div>
-      </div>
-
-      <div className="charts-grid">
-        <div className="card">
-          <div className="card-header"><h3 className="card-title">Số lượng hợp đồng theo Loại hình BH</h3><span className="muted">Motor: {d.motorCount ?? d.policies} · Cargo CIF: {d.cargoCount ?? 0}</span></div>
-          <EnterpriseBarChart data={d.byType.map(t => ({ label: t.type, value: t.count }))} />
-        </div>
-        <div className="card">
-          <div className="card-header"><h3 className="card-title">Trạng thái Hợp đồng BH</h3><span className="muted">Tổng quan danh mục</span></div>
-          <EnterpriseDonutChart slices={byStatus} centerLabel="Hợp đồng" />
-        </div>
-      </div>
-
-      <div className="card" style={{ padding: 0 }}>
-        <div className="card-header" style={{ padding: '14px 18px', marginBottom: 0 }}>
-          <h3 className="card-title">Hợp đồng bảo hiểm gần đây</h3>
-          <div className="row">
-            <button type="button" className="btn ghost sm" onClick={() => nav('/quotes')}>Báo giá Đa hãng →</button>
-            <button type="button" className="btn ghost sm" onClick={() => nav('/renewals')}>Hàng đợi Tái tục →</button>
-            <button type="button" className="btn ghost sm" onClick={() => nav('/policies')}>Xem tất cả →</button>
-          </div>
-        </div>
-        <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
-          <table data-no-row-detail="true">
-            <thead><tr><th>Số HĐ</th><th>Khách hàng</th><th>Biển số / Xe</th><th>Loại BH</th><th>Thẩm định</th><th className="right">Phí BH</th><th>Trạng thái</th></tr></thead>
-            <tbody>
-              {policies.slice(0, 6).map(p => (
-                <tr key={p.id} className="clickable" onClick={() => nav(`/policies/${p.id}`)} onDoubleClick={() => { window.getSelection?.()?.removeAllRanges(); nav(`/policies/${p.id}`) }}>
-                  <td className="mono"><button type="button" className="code-link" onClick={e => { e.stopPropagation(); nav(`/policies/${p.id}`) }}>{p.code}</button></td>
-                  <td><b>{p.customerName}</b></td>
-                  <td><span className="mono">{p.vehiclePlate}</span> · {p.vehicleModel || '—'}</td>
-                  <td>{p.type}</td>
-                  <td><span className={`badge ${p.underwritingStatus === 1 ? 'success' : p.underwritingStatus === 2 ? 'danger' : 'warning'}`}>{p.underwritingText}</span></td>
-                  <td className="right tnum"><b>{fmtMoney(p.premium)}</b></td>
-                  <td><Badge text={p.statusText} css={p.statusCss} /></td>
-                </tr>
-              ))}
-              {policies.length === 0 && <tr><td colSpan={7} className="muted">Chưa có hợp đồng nào trong tổ chức hiện tại.</td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </>
-  )
-}
 
 export default function App() {
   return (
@@ -562,6 +356,7 @@ function AppShell() {
               <select
                 className="vc-org-select"
                 aria-label="Chọn tổ chức làm việc"
+                title={currentOrg?.name || ''}
                 value={currentOrg?.id || ''}
                 onChange={(e) => handleSwitchOrg(e.target.value)}
               >
@@ -571,8 +366,8 @@ function AppShell() {
             <button type="button" className="vc-top-btn" onClick={() => setCmdOpen(true)} title="Tìm nhanh (Ctrl+K)">
               <Icon name="search" size={14} /><span className="vc-kbd">Ctrl+K</span>
             </button>
-            <span className="vc-top-btn vc-user-pill" style={{ cursor: 'default' }} title={session.email || session.name || ''}>
-              {session.tenant ? `[${session.tenant}] ` : ''}{session.name || session.email || 'Tài khoản'}
+            <span className="vc-top-btn vc-user-pill" style={{ cursor: 'default' }} title={[session.name, session.email, session.tenant].filter(Boolean).join(' · ')}>
+              <span className="vc-user-name">{session.name || session.email || 'Tài khoản'}</span>
             </span>
             <button type="button" className="vc-top-btn" onClick={handleLogout}>
               Đăng xuất
@@ -608,7 +403,7 @@ function AppShell() {
         <div className="content-body">
           {topErr && <Flash msg={{ ok: false, text: topErr }} onClose={() => setTopErr('')} />}
           <Routes key={orgVersion}>
-            <Route path="/" element={<Dashboard notify={notify} />} />
+            <Route path="/" element={<DashboardPage notify={notify} />} />
             <Route path="/quotes" element={<QuotesPage notify={notify} />} />
             <Route path="/quotes/:id" element={<QuoteDetailPage notify={notify} />} />
             <Route path="/policies" element={<PoliciesPage notify={notify} />} />
@@ -661,7 +456,7 @@ function AppShell() {
               disabled={cBusy}
             />
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
-              <a className="vc-btn" href={`/api/v1/consent/export?download=1&email=${encodeURIComponent(cEmail)}`} target="_blank" rel="noreferrer">
+              <a className="vc-btn" href="/api/v1/consent/export?download=1" target="_blank" rel="noreferrer">
                 {t('consent.download', 'Tải bản sao JSON')}
               </a>
               <button

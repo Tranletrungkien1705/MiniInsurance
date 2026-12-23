@@ -91,14 +91,14 @@ public sealed class PlatformCopilotAndConsentTests
     [Fact]
     public async Task ConsentEndpoints_EnforceTier1_AndPersist()
     {
-        using var client = _factory.CreateClient();
+        using var client = CreateRoleClient("Tư vấn BH");
 
         var policyResp = await client.GetAsync("/api/v1/consent/policy");
         Assert.Equal(HttpStatusCode.OK, policyResp.StatusCode);
 
         var badResp = await client.PostAsJsonAsync("/api/v1/consent/accept", new
         {
-            email = "advisor@miniinsurance.vn",
+            email = "operator@miniinsurance.vn",
             fullName = "Tư vấn Bảo hiểm",
             consentProfileAndLogin = false
         });
@@ -106,7 +106,7 @@ public sealed class PlatformCopilotAndConsentTests
 
         var okResp = await client.PostAsJsonAsync("/api/v1/consent/accept", new
         {
-            email = "advisor@miniinsurance.vn",
+            email = "operator@miniinsurance.vn",
             fullName = "Tư vấn Bảo hiểm",
             role = "Tư vấn BH",
             systemCode = "MiniInsurance",
@@ -169,5 +169,33 @@ public sealed class PlatformCopilotAndConsentTests
         {
             Assert.Equal(claimsBefore + 1, await scope.ServiceProvider.GetRequiredService<AppDbContext>().Claims.IgnoreQueryFilters().CountAsync());
         }
+    }
+
+    [Fact]
+    public async Task Copilot_KhachChuaDangNhap_KhongDocKhongGhiDuocGi()
+    {
+        using var guest = CreateRoleClient();
+        using var staff = CreateRoleClient("Giám định viên");
+        var meta = await guest.GetFromJsonAsync<JsonElement>("/api/v1/copilot/meta");
+        Assert.False(meta.GetProperty("authenticated").GetBoolean());
+        Assert.Empty(meta.GetProperty("allowedTools").EnumerateArray());
+        foreach (var message in new[] { "Danh sách hợp đồng sắp hết hạn tái tục 30 ngày", "Tính phí bảo hiểm vật chất xe 850 triệu có thủy kích", "Mở hồ sơ bồi thường FNOL va chạm 15 triệu" })
+        {
+            var resp = await guest.PostAsJsonAsync("/api/v1/copilot/chat", new { message, role = "Admin" });
+            Assert.Equal(HttpStatusCode.Unauthorized, resp.StatusCode);
+            var body = await resp.Content.ReadFromJsonAsync<JsonElement>();
+            foreach (var field in new[] { "toolExecuted", "table", "pendingAction", "entityCode" })
+                Assert.True(!body.TryGetProperty(field, out var value) || value.ValueKind == JsonValueKind.Null, $"{message}: {field}");
+        }
+        foreach (var path in new[] { "apis", "history", "audit" })
+            Assert.Equal(HttpStatusCode.Unauthorized, (await guest.GetAsync($"/api/v1/copilot/{path}")).StatusCode);
+
+        // Khách không xác nhận hay hủy hộ được thẻ của người đúng vai; người đó vẫn dùng bình thường.
+        var draft = await staff.PostAsJsonAsync("/api/v1/copilot/chat", new { message = "Mở hồ sơ bồi thường FNOL va chạm 15 triệu" });
+        Assert.Equal(HttpStatusCode.OK, draft.StatusCode);
+        var id = (await draft.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("pendingAction").GetProperty("actionId").GetString();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await guest.PostAsync($"/api/v1/copilot/confirm/{id}", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await guest.PostAsync($"/api/v1/copilot/cancel/{id}", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await staff.PostAsync($"/api/v1/copilot/cancel/{id}", null)).StatusCode);
     }
 }
