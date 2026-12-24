@@ -68,7 +68,7 @@ export function ReportsPage({ notify }) {
           </select>
         </div>
         <button type="button" className="btn sm" onClick={load}>Áp dụng bộ lọc</button>
-        <button type="button" className="btn ghost sm" onClick={() => setXmlOpen(true)}>XML TT78 / Hilo</button>
+        <button type="button" className="btn ghost sm" onClick={() => setXmlOpen(true)}>XML TT78</button>
       </div>
 
       {activeTab === 'executive' ? (
@@ -111,7 +111,7 @@ function DynamicBiView({ data, page, pageSize, setPage, setPageSize, queryParams
         onExcel={() => api.exportBiXlsx(data.reportKey, queryParams())}
         onPdf={() => api.exportBiPdf(data.reportKey, queryParams())}
       >
-        <button type="button" className="btn ghost sm" onClick={onOpenXml}>XML TT78 / Hilo</button>
+        <button type="button" className="btn ghost sm" onClick={onOpenXml}>XML TT78</button>
       </ExportToolbar>
 
       <div className="kpi-grid">
@@ -176,7 +176,7 @@ function ExecutiveReportView({ report, queryParams, notify, onOpenXml }) {
         onExcel={() => api.exportCommissionLossRatioWorkbook(queryParams())}
         onPdf={() => api.exportCommissionLossRatioPdf(queryParams())}
       >
-        <button type="button" className="btn ghost sm" onClick={onOpenXml}>XML TT78 / Hilo</button>
+        <button type="button" className="btn ghost sm" onClick={onOpenXml}>XML TT78</button>
       </ExportToolbar>
 
       <div className="kpi-grid">

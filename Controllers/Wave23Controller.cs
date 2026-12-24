@@ -218,22 +218,8 @@ public class Wave23Controller(
         var org = await db.Orgs.IgnoreQueryFilters().FirstOrDefaultAsync(o => o.Id == tenant.OrgId);
         var res = exportSvc.BuildTt78Xml(rc, pol, org);
 
-        if (rc != null)
-        {
-            rc.EinvoiceNo = res.InvoiceNo;
-            rc.EinvoiceLookupCode = res.LookupCode;
-        }
-        db.IntegrationOutboxes.Add(new IntegrationOutbox
-        {
-            TargetApp = "QinvoiceLite",
-            EventType = "HiloTt78Push",
-            IdempotencyKey = $"HILO-{res.LookupCode}-{DateTime.Now:HHmmss}",
-            PayloadJson = JsonSerializer.Serialize(new { res.LookupCode, res.InvoiceNo, res.Amount }),
-            ResponseJson = "{\"status\":\"Accepted\",\"endpoint\":\"uat-cqt.hilo.com.vn\"}",
-            Status = "Processed"
-        });
-        await db.SaveChangesAsync();
-        return Ok(new { ok = true, hiloStatus = "Đã tiếp nhận XML TT78 2.1.0 (Hilo UAT)", res.LookupCode, res.InvoiceNo, res.AmountInWords });
+        // shortcut: app chưa có cổng TVAN nên chỉ dựng XML, không ghi là đã gửi; khi nối cổng thật thì lưu số và mã cổng trả về.
+        return Ok(new { ok = false, hiloStatus = "Chưa gửi: app chưa nối cổng hóa đơn điện tử. Tải file XML và phát hành trên phần mềm hóa đơn của bạn.", res.LookupCode, res.InvoiceNo, res.AmountInWords });
     }
 
     [HttpPost("claims/{id:int}/subrogation")]

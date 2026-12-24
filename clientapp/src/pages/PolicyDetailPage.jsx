@@ -729,7 +729,7 @@ function ExistingPolicyWorkspace({ policyId, initialEdit, initialTab, onClearPar
   const [payRef, setPayRef] = useState('')
   const [voidTarget, setVoidTarget] = useState(null)
   const [voidReason, setVoidReason] = useState('')
-  const [xmlPanel, setXmlPanel] = useState({ open: false, receiptId: 0, loading: false, data: null, pushRes: null, pushing: false })
+  const [xmlPanel, setXmlPanel] = useState({ open: false, receiptId: 0, loading: false, data: null })
 
   // Tab 4: Endorsement & Renewal
   const [endorseForm, setEndorseForm] = useState({
@@ -942,29 +942,12 @@ function ExistingPolicyWorkspace({ policyId, initialEdit, initialTab, onClearPar
   }
 
   const openInlineXml = async (receiptId) => {
-    setXmlPanel({ open: true, receiptId, loading: true, data: null, pushRes: null, pushing: false })
+    setXmlPanel({ open: true, receiptId, loading: true, data: null })
     try {
       const r = await api.tt78Xml(receiptId)
-      setXmlPanel({ open: true, receiptId, loading: false, data: r.data, pushRes: null, pushing: false })
+      setXmlPanel({ open: true, receiptId, loading: false, data: r.data })
     } catch (e) {
       setXmlPanel(prev => ({ ...prev, loading: false }))
-      flash(false, e.message)
-    }
-  }
-
-  const pushInlineHilo = async () => {
-    setXmlPanel(prev => ({ ...prev, pushing: true }))
-    try {
-      const r = await api.pushHiloUat(xmlPanel.receiptId)
-      setXmlPanel(prev => ({
-        ...prev,
-        pushing: false,
-        pushRes: { ok: true, text: `${r.data.hiloStatus} · Mã tra cứu: ${r.data.lookupCode} · Số HĐ: ${r.data.invoiceNo}` }
-      }))
-      flash(true, 'Đã đẩy kiểm thử XML TT78 2.1.0 sang Hilo CQT UAT thành công.')
-      load()
-    } catch (e) {
-      setXmlPanel(prev => ({ ...prev, pushing: false, pushRes: { ok: false, text: e.message } }))
       flash(false, e.message)
     }
   }
@@ -1522,7 +1505,7 @@ function ExistingPolicyWorkspace({ policyId, initialEdit, initialTab, onClearPar
             <div className="card-header" style={{ padding: '14px 18px', marginBottom: 0 }}>
               <h3 className="card-title">Danh sách Biên nhận Thu / Hoàn phí ({p.receipts.length})</h3>
               <button type="button" className="btn ghost sm" onClick={() => openInlineXml(p.receipts.find(r => !r.isVoided && r.amount > 0)?.id || 0)}>
-                Xem XML TT78 / Hilo mới nhất
+                Xem XML TT78 mới nhất
               </button>
             </div>
             <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
@@ -1560,7 +1543,7 @@ function ExistingPolicyWorkspace({ policyId, initialEdit, initialTab, onClearPar
                             <div className="mono"><b>{r.einvoiceNo}</b></div>
                             <div className="muted mono">{r.einvoiceLookupCode}</div>
                           </div>
-                        ) : <span className="muted">Chưa phát hành Hilo</span>}
+                        ) : <span className="muted">Chưa có số hóa đơn</span>}
                       </td>
                       <td className="right tnum"><b>{fmtMoney(r.amount)}</b></td>
                       <td>
@@ -1587,13 +1570,10 @@ function ExistingPolicyWorkspace({ policyId, initialEdit, initialTab, onClearPar
           {xmlPanel.open && (
             <div className="card" style={{ marginBottom: 0 }}>
               <div className="card-header">
-                <h3 className="card-title">Hóa đơn Điện tử Thông tư 78/2021 (XML 2.1.0 + XAdES-BES + Hilo UAT)</h3>
+                <h3 className="card-title">Hóa đơn Điện tử Thông tư 78/2021 (XML 2.1.0, chưa ký, chưa gửi cơ quan thuế)</h3>
                 <div className="row">
                   <button type="button" className="btn ghost xs" onClick={() => api.downloadTt78Xml(xmlPanel.receiptId).catch(e => flash(false, e.message))}>
                     Tải tệp .XML
-                  </button>
-                  <button type="button" className="btn xs" disabled={xmlPanel.pushing || !xmlPanel.data} onClick={pushInlineHilo}>
-                    {xmlPanel.pushing ? 'Đang gửi Hilo...' : 'Đẩy kiểm thử Hilo UAT'}
                   </button>
                   <button type="button" className="btn gray xs" onClick={() => setXmlPanel(s => ({ ...s, open: false }))}>Thu gọn</button>
                 </div>
@@ -1602,20 +1582,19 @@ function ExistingPolicyWorkspace({ policyId, initialEdit, initialTab, onClearPar
                 <div className="muted">Đang khởi tạo XML chuẩn TT78 2.1.0...</div>
               ) : (
                 <>
-                  <Flash msg={xmlPanel.pushRes} onClose={() => setXmlPanel(s => ({ ...s, pushRes: null }))} />
                   <div className="dl">
                     <div className="dl-item"><span className="k">Ký hiệu / Số HĐĐT</span><span className="v mono">{xmlPanel.data.serialNo} · {xmlPanel.data.invoiceNo}</span></div>
-                    <div className="dl-item"><span className="k">Mã tra cứu Hilo</span><span className="v mono">{xmlPanel.data.lookupCode}</span></div>
+                    <div className="dl-item"><span className="k">Mã tra cứu nội bộ</span><span className="v mono">{xmlPanel.data.lookupCode}</span></div>
                     <div className="dl-item"><span className="k">Tổng thanh toán</span><span className="v tnum"><b>{fmtMoney(xmlPanel.data.amount)}</b></span></div>
                     <div className="dl-item"><span className="k">Bằng chữ (&lt;TgTTTBChu&gt;)</span><span className="v">{xmlPanel.data.amountInWords}</span></div>
                   </div>
-                  <div className="section-h">Kiểm định 12 tiêu chí TT78/2021 &amp; XAdES-BES</div>
+                  <div className="section-h">Kiểm định 12 tiêu chí TT78/2021</div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 8, marginBottom: 12 }}>
                     {(xmlPanel.data.checks || []).map(c => (
                       <div key={c.code} style={{ border: '1px solid var(--border)', borderRadius: 8, padding: '7px 10px', background: c.passed ? 'var(--ok-bg)' : 'var(--err-bg)', fontSize: 12 }}>
                         <div className="row" style={{ justifyContent: 'space-between' }}>
                           <b>{c.code}</b>
-                          <Badge text={c.passed ? 'Đạt' : 'Lỗi'} css={c.passed ? 'success' : 'danger'} />
+                          <Badge text={c.passed ? 'Đạt' : 'Chưa có'} css={c.passed ? 'success' : 'danger'} />
                         </div>
                         <div style={{ marginTop: 2 }}>{c.name}</div>
                         <div className="muted">{c.detail}</div>

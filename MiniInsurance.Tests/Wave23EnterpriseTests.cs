@@ -171,6 +171,12 @@ public sealed class Wave23EnterpriseTests
 
         var pushResp = await _client.PostAsJsonAsync("/api/v1/invoices/0/hilo-push", new { });
         pushResp.EnsureSuccessStatusCode();
+        // Chưa nối cổng: không được báo đã tiếp nhận, không tự sinh mã cơ quan thuế hay chữ ký
+        using var pushDoc = JsonDocument.Parse(await pushResp.Content.ReadAsStringAsync());
+        Assert.False(pushDoc.RootElement.GetProperty("ok").GetBoolean());
+        Assert.StartsWith("Chưa gửi", pushDoc.RootElement.GetProperty("hiloStatus").GetString());
+        Assert.DoesNotContain("<MCCQT>", xmlContent);
+        Assert.DoesNotContain("<Signature", xmlContent);
 
         // Claim Repair Guarantee PDF + Subrogation update
         var claimsResp = await _client.GetAsync("/api/v1/claims?page=1&pageSize=15");

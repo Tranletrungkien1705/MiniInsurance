@@ -751,7 +751,6 @@ public sealed class InsuranceExportService : IInsuranceExportService
       <TGia>1</TGia>
       <HTTToan>TM/CK</HTTToan>
       <MSTTCGP>0109988776</MSTTCGP>
-      <MCCQT>0026{lookupCode}</MCCQT>
     </TTChung>
     <NDHDon>
       <NBan>
@@ -762,7 +761,7 @@ public sealed class InsuranceExportService : IInsuranceExportService
       <NMua>
         <Ten>{SecurityElement.Escape(buyerName)}</Ten>
         <MST></MST>
-        <DChi>{SecurityElement.Escape(policy?.CustomerPhone ?? "Việt Nam")}</DChi>
+        <DChi></DChi>
         <HVTNMHang>{SecurityElement.Escape(buyerName)}</HVTNMHang>
       </NMua>
       <DSHHDVu>
@@ -792,25 +791,13 @@ public sealed class InsuranceExportService : IInsuranceExportService
       </TToan>
     </NDHDon>
   </DLHDon>
-  <DSCKS>
-    <NBan>
-      <Signature xmlns=""http://www.w3.org/2000/09/xmldsig#"" Id=""Sig_{lookupCode}"">
-        <SignedInfo>
-          <CanonicalizationMethod Algorithm=""http://www.w3.org/TR/2001/REC-xml-c14n-20010315""/>
-          <SignatureMethod Algorithm=""http://www.w3.org/2001/04/xmldsig-more#rsa-sha256""/>
-          <Reference URI=""#DLHDon_{lookupCode}""><DigestMethod Algorithm=""http://www.w3.org/2001/04/xmlenc#sha256""/></Reference>
-        </SignedInfo>
-        <Object><QualifyingProperties xmlns=""http://uri.etsi.org/01903/v1.3.2#""><SignedProperties><SignedSignatureProperties><SigningTime>{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ssZ}</SigningTime></SignedSignatureProperties></SignedProperties></QualifyingProperties></Object>
-      </Signature>
-    </NBan>
-  </DSCKS>
 </HDon>";
 
         var checks = new List<Tt78XmlCheckItem>
         {
             new("TT78-01", "Phiên bản XML chuẩn 2.1.0 (<PBan>2.1.0</PBan>)", xml.Contains("<PBan>2.1.0</PBan>"), "Đạt 2.1.0"),
             new("TT78-02", "Ký hiệu mẫu số & ký hiệu hóa đơn (<KHMSHDon>/<KHHDon>)", xml.Contains("<KHMSHDon>1</KHMSHDon>"), $"1 / {serial}"),
-            new("TT78-03", "Mã cơ quan thuế (<MCCQT>)", xml.Contains("<MCCQT>"), $"0026{lookupCode}"),
+            new("TT78-03", "Mã cơ quan thuế (<MCCQT>)", false, "Chưa cấp: app chưa nối cổng hóa đơn điện tử"),
             new("TT78-04", "Đơn vị tiền tệ VND & Ngày lập chuẩn ISO", xml.Contains("<DVTTe>VND</DVTTe>"), issuedDate),
             new("TT78-05", "Thông tin Người bán (<NBan> Ten, MST, DChi)", !string.IsNullOrWhiteSpace(sellerTax), $"{sellerName} ({sellerTax})"),
             new("TT78-06", "Thông tin Người mua đầy đủ thẻ <NMua>", !string.IsNullOrWhiteSpace(buyerName), buyerName),
@@ -818,8 +805,8 @@ public sealed class InsuranceExportService : IInsuranceExportService
             new("TT78-08", "Tổng hợp thuế suất GTGT (<THTTLTSuat>)", xml.Contains("<THTTLTSuat>"), $"Thuế 10%: {FmtMoney(vatAmt)}"),
             new("TT78-09", "Tổng tiền thanh toán bằng số (<TgTTTBSo>)", amount > 0, $"{amount:N0} VNĐ"),
             new("TT78-10", "Đọc số tiền bằng chữ tiếng Việt (<TgTTTBChu>)", !string.IsNullOrWhiteSpace(amountWords), amountWords),
-            new("TT78-11", "Cấu trúc chữ ký số XAdES-BES (<DSCKS>/<QualifyingProperties>)", xml.Contains("http://uri.etsi.org/01903/v1.3.2#"), "RSA-SHA256 XAdES-BES"),
-            new("TT78-12", "Mã tra cứu Hilo CQT sẵn sàng truyền nhận", true, $"Sẵn sàng đẩy *.hilo.com.vn ({lookupCode})")
+            new("TT78-11", "Chữ ký số XAdES-BES (<DSCKS>)", false, "Chưa ký: cần chứng thư số của doanh nghiệp"),
+            new("TT78-12", "Gửi cơ quan thuế", false, "Chưa gửi. Tải XML để phát hành trên phần mềm hóa đơn")
         };
 
         return new Tt78XmlResult(lookupCode, invoiceNo, serial, amount, amountWords, buyerName, sellerName, sellerTax, xml, checks);
