@@ -315,30 +315,6 @@ public static class VinaScreenRbacEndpoints
         });
     }
 
-    private static readonly HashSet<string> BuiltInGlobalAdminEmails = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "kientlt59@gmail.com",
-        "admin@minisso.dev",
-        "admin@vinacore.vn",
-        "admin@vinacore.local"
-    };
-
-    private static bool IsGlobalAdminEmail(string? email)
-    {
-        if (string.IsNullOrWhiteSpace(email)) return false;
-        var norm = email.Trim().ToLowerInvariant();
-        if (BuiltInGlobalAdminEmails.Contains(norm)) return true;
-        var extra = Environment.GetEnvironmentVariable("VINA_GLOBAL_ADMIN_EMAILS");
-        if (!string.IsNullOrWhiteSpace(extra))
-        {
-            foreach (var item in extra.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            {
-                if (item.Equals(norm, StringComparison.OrdinalIgnoreCase)) return true;
-            }
-        }
-        return false;
-    }
-
     public const string AppAccessClaim = "app_access";
 
     /// <summary>AppCode mặc định của ứng dụng (gán từ VinaCoreOptions.SystemCode khi map endpoint). Env VINACORE_APPCODE ghi đè.</summary>
@@ -384,14 +360,10 @@ public static class VinaScreenRbacEndpoints
             : (false, $"Tài khoản không có quyền truy cập ứng dụng {appCode}.");
     }
 
+    /// <summary>Chỉ xét vai trong phiên. Không xét email: app cho đăng ký tại chỗ không xác minh email.</summary>
     public static bool IsAdminPrincipal(ClaimsPrincipal? user)
     {
         if (user?.Identity?.IsAuthenticated != true) return false;
-        var email = user.FindFirstValue(ClaimTypes.Email)
-                    ?? user.FindFirstValue("email")
-                    ?? user.Identity?.Name;
-        if (IsGlobalAdminEmail(email)) return true;
-
         var roles = ExtractRoles(user);
         return roles.Any(r =>
             r.Equals("Admin", StringComparison.OrdinalIgnoreCase) ||
