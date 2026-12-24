@@ -91,6 +91,18 @@ public sealed class ExportEndpointsTests
         _client = factory.CreateClient();
     }
 
+    [Theory]
+    [InlineData("https://miniinsurance-n1vy.onrender.com", true)]
+    [InlineData("https://ke-la.onrender.com", false)]
+    [InlineData("http://miniinsurance-n1vy.onrender.com", false)]
+    public async Task Cors_ChiNhanHostCuaApp(string origin, bool allowed)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, "/healthz");
+        req.Headers.Add("Origin", origin);
+        using var res = await _client.SendAsync(req);
+        Assert.Equal(allowed, res.Headers.Contains("Access-Control-Allow-Origin"));
+    }
+
     [Fact]
     public async Task ExportInsuranceWorkbook_ReturnsValidXlsx_WithExpectedSheetsAndHeaders()
     {

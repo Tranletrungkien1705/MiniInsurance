@@ -48,6 +48,24 @@ public class InsuranceServiceTests
     }
 
     [Fact]
+    public async Task Seed_ReplacesDeadMiniServiceAddress_ButKeepsEditedOnes()
+    {
+        var (db, _, conn) = NewSvc();
+        using (conn)
+        {
+            await Seeder.SeedAsync(db);
+            var linked = await db.Garages.Where(g => g.MiniServiceEndpoint != null).OrderBy(g => g.Id).ToListAsync();
+            linked[0].MiniServiceEndpoint = "https://miniservice.onrender.com";
+            linked[1].MiniServiceEndpoint = "https://xuong-rieng.example.com";
+            await db.SaveChangesAsync();
+            await Seeder.SeedAsync(db);
+            db.ChangeTracker.Clear();
+            Assert.Equal("https://miniservice-ev12.onrender.com", (await db.Garages.FindAsync(linked[0].Id))!.MiniServiceEndpoint);
+            Assert.Equal("https://xuong-rieng.example.com", (await db.Garages.FindAsync(linked[1].Id))!.MiniServiceEndpoint);
+        }
+    }
+
+    [Fact]
     public async Task OrgId_FromClient_IsIgnoredOnCreateAndUpdate()
     {
         var (db, _, conn) = NewSvc();

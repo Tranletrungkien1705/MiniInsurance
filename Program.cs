@@ -67,11 +67,12 @@ static bool IsAnonymousPath(PathString p) =>
     || p.StartsWithSegments("/api/v1/consent")
     || p.StartsWithSegments("/api/v1/copilot");
 static bool IsHealthPath(PathString p) => p.StartsWithSegments("/health") || p.StartsWithSegments("/healthz");
-static bool IsAllowedOrigin(string origin)
+bool IsAllowedOrigin(string origin)
 {
     if (!Uri.TryCreate(origin, UriKind.Absolute, out var u)) return false;
-    if (u.Host == "localhost" || u.Host == "127.0.0.1") return u.Scheme is "http" or "https";
-    return u.Scheme == "https" && u.Host.EndsWith(".onrender.com", StringComparison.OrdinalIgnoreCase);
+    // Không app nào gọi chéo sang đây kèm cookie: chỉ nhận đúng host của app; localhost cho máy phát triển.
+    if (u.Host is "localhost" or "127.0.0.1") return !builder.Environment.IsProduction();
+    return u.Scheme == "https" && u.Host == "miniinsurance-n1vy.onrender.com";
 }
 var apiAccessPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
     .RequireAssertion(c =>
@@ -227,6 +228,7 @@ app.UseStaticFiles();
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
+app.Use(AccountGate.InvokeAsync);
 app.MapGet("/healthz", () => "ok");
 app.MapGet("/health", () => "ok");
 app.MapGet("/favicon.ico", () =>
