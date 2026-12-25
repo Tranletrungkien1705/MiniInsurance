@@ -62,9 +62,9 @@ public class AccountGateTests
             Assert.Equal(guestOpen, (await Call(who, open)).StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await Call(who, "/healthz")).StatusCode);
         }
-        foreach (var who in new[] { "User|ACME", "Sales|ACME", "Dealer|ACME", "User|", "Sales,VaiLa|", "t%C6%B0%20v%E1%BA%A5n%20bh|" })
+        foreach (var who in new[] { "User|VinaCore", "Sales|VinaCore", "Dealer|VinaCore", "User|", "Sales,VaiLa|", "t%C6%B0%20v%E1%BA%A5n%20bh|" })
             Assert.True((await Call(who, read)) is { StatusCode: HttpStatusCode.OK }, who);
-        var saved = await Call("User|ACME", write, body);
+        var saved = await Call("User|VinaCore", write, body);
         Assert.True(saved.IsSuccessStatusCode, $"{saved.StatusCode} {await saved.Content.ReadAsStringAsync()}");
     }
 

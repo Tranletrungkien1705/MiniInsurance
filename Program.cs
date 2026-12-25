@@ -229,6 +229,7 @@ app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 app.Use(AccountGate.InvokeAsync);
+app.Use(MiniInsurance.Services.SessionTenant.InvokeAsync);
 app.MapGet("/healthz", () => "ok");
 app.MapGet("/health", () => "ok");
 app.MapGet("/favicon.ico", () =>
